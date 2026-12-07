@@ -299,7 +299,18 @@ function planoAbrir(contratoId, cfgSugerido) {
         '<td style="padding:4px 6px;text-align:right;font-family:var(--mono);color:' + (f.status === 'pago' ? 'var(--green)' : 'var(--text)') + '">' + fR(f.valorNum) + '</td></tr>';
     }).join('') : '<tr><td style="padding:4px 6px;color:var(--text3)">Nenhuma parcela lançada.</td></tr>') + '</table>' +
     (bloqueio ? '<div style="font-size:12px;color:var(--amber);background:var(--bg3);border-radius:var(--radius);padding:8px 10px">' + bloqueio + '</div>'
-    : !(aRefazer > 0.01) ? '<div style="font-size:12px;color:var(--text3)">As parcelas pagas já cobrem o valor do contrato — não há saldo para redistribuir.</div>'
+    : !(aRefazer > 0.01) ? '<div style="font-size:12px;color:var(--text3)">As parcelas pagas já cobrem o valor do contrato — não há saldo para redistribuir.</div>' +
+      // Sobrou parcela pendente mesmo com o contrato pago (pedido 12-07): antes
+      // a janela parava aqui e não havia como tirar a parcela que sobrou.
+      (parcelas.some(function(f) { return f.status !== 'pago'; })
+        ? '<div style="font-size:12px;color:var(--amber);margin-top:8px">Mas ainda há parcela pendente lançada (' +
+            fR(_planoR2(parcelas.filter(function(f) { return f.status !== 'pago'; }).reduce(function(s, f) { return s + (Number(f.valorNum) || 0); }, 0))) +
+            ') — ela não é mais devida.</div>' +
+          '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">' +
+            '<button class="btn" onclick="closeM(\'mplano\')" style="background:var(--bg3)">Cancelar</button>' +
+            '<button class="btn" onclick="planoRemoverPendentesSobra()" style="background:var(--blue);color:#fff">Remover parcela(s) pendente(s)</button>' +
+          '</div>'
+        : '')
     : '<div style="font-size:12px;color:var(--text2);margin-bottom:8px">' + (pagas.length ? 'Já pago: ' + fR(jaPago) + '. O novo plano divide o que falta: <b>' + fR(aRefazer) + '</b> (as parcelas pagas não mudam).' : 'O plano divide o valor do contrato: <b>' + fR(aRefazer) + '</b>.') + '</div>' +
       planoFormHTML('mplano', cfgSugerido || ((cfgAtual && (!pagas.length || !/^\d/.test(cfgAtual.tipo))) ? cfgAtual : (pagas.length ? { tipo: 'parcelado', entradaModo: 'R$', entrada: 0 } : null)), {
         valor: function() { return aRefazer; }, dataEvento: c.data, soParcelado: pagas.length > 0,
@@ -324,6 +335,25 @@ function planoSalvarContrato() {
   // Janela do sistema (confirm() do navegador pode estar bloqueado).
   if (typeof sisDialogo === 'function') sisDialogo(texto, function() { _planoAplicar(c, r, pendentes, pagas); }, { ok: 'Salvar plano' });
   else if (confirm(texto)) _planoAplicar(c, r, pendentes, pagas);
+}
+
+// Contrato já quitado pelas parcelas pagas, mas sobrou pendente: remove só as
+// pendentes (nada pago é mexido), com confirmação dela.
+function planoRemoverPendentesSobra() {
+  var c = (D.contratos || []).find(function(x) { return x.id === _planoContratoId; });
+  if (!c) return;
+  var pendentes = _planoParcelasDoContrato(c).filter(function(f) { return f.status !== 'pago'; });
+  if (!pendentes.length) { closeM('mplano'); return; }
+  sisDialogo('Remover ' + pendentes.length + ' parcela(s) pendente(s) de ' + (c.nome || '') + '? O contrato já está pago pelas outras parcelas.\n\n' +
+    pendentes.map(function(f) { return '• ' + (f.descricao || 'Parcela') + ' — ' + fR(f.valorNum); }).join('\n'), function() {
+    var ids = {};
+    pendentes.forEach(function(f) { ids[f.id] = true; });
+    D.financeiro = (D.financeiro || []).filter(function(f) { return !ids[f.id]; });
+    sv('financeiro');
+    closeM('mplano');
+    alert2('Parcela(s) pendente(s) removida(s).', 'success');
+    if (typeof _finRefresh === 'function' && document.getElementById('page-financeiro') && document.getElementById('page-financeiro').classList.contains('active')) _finRefresh();
+  }, { ok: 'Remover' });
 }
 
 function _planoAplicar(c, r, pendentes, pagas) {
