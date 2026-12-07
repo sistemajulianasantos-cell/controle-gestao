@@ -1274,6 +1274,21 @@ function _finResumoParcelas(parcelas, hoje, chave) {
     bloco(atrasado > 0.009 ? 'Pendente · atrasado' : 'Pendente', pendente, atrasado > 0.009 ? 'var(--red)' : 'var(--amber)') +
     `<div style="font-size:10px;color:var(--text3)">${aberto ? '▾' : '▸'} ${parcelas.length} parcela${parcelas.length > 1 ? 's' : ''}` +
       (avisos ? `<div style="color:var(--amber);font-weight:600">! ${avisos} aguardando decisão</div>` : '') + '</div>' +
+  '</div>' + _finBotoesRecebido(pendentes);
+}
+
+// "Recebido" direto na linha do Sintético (12-07): com as parcelas
+// compactadas o botão só aparecia abrindo a lista — ela anexava o print de
+// cada pagamento por aqui. Próximas 2 pendentes, pela ordem de vencimento;
+// abre o registro de pagamento de sempre (com comprovante).
+function _finBotoesRecebido(pendentes) {
+  const lista = pendentes.filter(p => !p.aprovacaoPendente && Number(p.valorNum) > 0)
+    .sort((a, b) => (_finVencimentoEfetivo(a) || '9999').localeCompare(_finVencimentoEfetivo(b) || '9999'));
+  if (!lista.length) return '';
+  const mostrar = lista.slice(0, 2);
+  return '<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:5px">' +
+    mostrar.map(p => `<button class="btn-sm btn-green" onclick="event.stopPropagation();abrirModalPagamento('${p.id}')" style="font-size:9px;padding:1px 7px" title="Registrar o pagamento desta parcela e anexar o comprovante">Recebido: ${_finRotuloParcela(p).replace(/</g, '&lt;')} ${fR(p.valorNum)}</button>`).join('') +
+    (lista.length > mostrar.length ? `<span style="font-size:9px;color:var(--text3);align-self:center">+${lista.length - mostrar.length} na lista</span>` : '') +
   '</div>';
 }
 
