@@ -28,28 +28,23 @@ function finRelatorioAbrir() {
   var ini = (document.getElementById('fins-data-ini') || {}).value || '';
   var fim = (document.getElementById('fins-data-fim') || {}).value || '';
   var busca = ((document.getElementById('fin-busca') || {}).value || '').trim();
-  var radio = function(nome, valor, atual, txt, sub) {
-    return '<label style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer;font-size:13px;color:var(--text)">' +
-      '<input type="radio" name="' + nome + '" value="' + valor + '"' + (valor === atual ? ' checked' : '') + ' style="margin-top:3px">' +
-      '<span>' + txt + (sub ? '<div style="font-size:11px;color:var(--text3)">' + sub + '</div>' : '') + '</span></label>';
+  // Selects simples (pedido 12-07): rádio + label herdavam o estilo geral de
+  // label/input do sistema e a janela ficava desalinhada.
+  var campo = function(titulo, id, opcoes, atual) {
+    return '<div style="display:grid;grid-template-columns:90px 1fr;gap:10px;align-items:center;margin-top:10px">' +
+      '<div style="font-size:12px;color:var(--text2)">' + titulo + '</div>' +
+      '<select id="' + id + '" class="inp" style="width:100%">' + opcoes.map(function(o) {
+        return '<option value="' + o[0] + '"' + (o[0] === atual ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></div>';
   };
-  var tit = function(t) { return '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 2px">' + t + '</div>'; };
   document.getElementById('mfinrel-corpo').innerHTML =
     '<div style="font-size:12px;color:var(--text2);background:var(--bg3);border-radius:var(--radius);padding:8px 10px">' +
-      'Período da tela: <b>' + (ini || fim ? (ini ? fd(ini) : 'início') + ' até ' + (fim ? fd(fim) : 'hoje em diante') : 'todos os eventos') + '</b>' +
-      (busca ? '<br>Busca: <b>' + _finRelEsc(busca) + '</b>' : '') +
-      '<div style="font-size:11px;color:var(--text3);margin-top:2px">Pela data do evento. Para mudar, ajuste o filtro da tela antes.</div></div>' +
-    tit('Mostrar') +
-    radio('finrel-sit', 'tudo', sit, 'Tudo (vendido)', 'todos os eventos do período, com recebido, pendente e atrasado') +
-    radio('finrel-sit', 'recebido', sit, 'Só o recebido') +
-    radio('finrel-sit', 'aberto', sit, 'Só em aberto', 'pendente + atrasado') +
-    radio('finrel-sit', 'pendente', sit, 'Só pendente', 'ainda dentro do vencimento') +
-    radio('finrel-sit', 'atrasado', sit, 'Só atrasado') +
-    tit('Detalhe') +
-    radio('finrel-nivel', 'evento', nivel, 'Uma linha por evento') +
-    radio('finrel-nivel', 'parcela', nivel, 'Uma linha por parcela', 'vencimento, valor, pago em e situação de cada parcela') +
-    '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--text);cursor:pointer">' +
-      '<input type="checkbox" id="finrel-fch"' + (fch ? ' checked' : '') + '> Incluir o Fechamento</label>' +
+      'Período: <b>' + (ini || fim ? (ini ? fd(ini) : 'início') + ' até ' + (fim ? fd(fim) : 'em diante') : 'todos os eventos') + '</b>' +
+      (busca ? ' · busca: <b>' + _finRelEsc(busca) + '</b>' : '') +
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">Usa o filtro de datas da tela (data do evento).</div></div>' +
+    campo('Mostrar', 'finrel-sit', [['tudo', 'Tudo (vendido, recebido, pendente e atrasado)'], ['recebido', 'Só o recebido'], ['aberto', 'Só em aberto (pendente + atrasado)'], ['pendente', 'Só pendente (dentro do vencimento)'], ['atrasado', 'Só atrasado']], sit) +
+    campo('Detalhe', 'finrel-nivel', [['evento', 'Uma linha por evento'], ['parcela', 'Uma linha por parcela']], nivel) +
+    campo('Fechamento', 'finrel-fch', [['sim', 'Incluir'], ['nao', 'Não incluir']], fch ? 'sim' : 'nao') +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">' +
       '<button class="btn" onclick="closeM(\'mfinrel\')" style="background:var(--bg3)">Cancelar</button>' +
       '<button class="btn" onclick="finRelatorioGerar()" style="background:var(--blue);color:#fff">Gerar e imprimir</button>' +
@@ -127,8 +122,8 @@ function _finRelDados(incluirFch) {
 }
 
 function finRelatorioGerar() {
-  var sel = function(n) { var el = document.querySelector('input[name="' + n + '"]:checked'); return el ? el.value : ''; };
-  var cfg = { situacao: sel('finrel-sit') || 'tudo', nivel: sel('finrel-nivel') || 'evento', fechamento: !!(document.getElementById('finrel-fch') || {}).checked };
+  var sel = function(id) { var el = document.getElementById(id); return el ? el.value : ''; };
+  var cfg = { situacao: sel('finrel-sit') || 'tudo', nivel: sel('finrel-nivel') || 'evento', fechamento: sel('finrel-fch') !== 'nao' };
   try { localStorage.setItem(FIN_REL_KEY, JSON.stringify(cfg)); } catch (e) {}
   // Abre já, dentro do clique (senão o navegador bloqueia a janela).
   var w = window.open('');
