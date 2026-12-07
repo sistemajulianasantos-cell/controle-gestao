@@ -178,20 +178,36 @@ function _finRelHTML(eventos, dados, cfg) {
       return soma(ls, k);
     };
     // Célula "A receber": vermelho se tem atrasado; se só parte está atrasada, mostra quanto.
+    // Embaixo do valor em aberto: situação e vencimento de cada parcela
+    // ("pendente · venc. 18/12/2026", "atrasado · venc. 17/11/2026") — pedido
+    // 12-07. Com mais de uma parcela, cada linha leva o valor dela.
+    var notas = function(ev, origem) {
+      var ls = ev.filtradas.filter(function(l) { return (!origem || l.origem === origem) && (sit === 'atrasado' ? l.atrasado : sit === 'pendente' ? l.pendente : l.pendente + l.atrasado) > 0.009; });
+      return ls.map(function(l) {
+        var at = l.atrasado > 0.009;
+        return '<div class="mini ' + (at ? 'atrasado' : 'pendente') + '">' + (ls.length > 1 ? fR(l.pendente + l.atrasado) + ' ' : '') +
+          (at ? 'atrasado' : 'pendente') + (l.venc ? ' · venc. ' + fd(l.venc) : '') + '</div>';
+      }).join('');
+    };
+    // Total: quanto está atrasado e quanto está pendente.
+    var resumo = function(at, pe) {
+      return (at > 0.009 ? '<div class="mini atrasado">atrasado ' + fR(at) + '</div>' : '') + (pe > 0.009 ? '<div class="mini pendente">pendente ' + fR(pe) + '</div>' : '');
+    };
     var cel = function(ev, origem, k) {
       var v = val(ev, origem, k);
       var chave = (origem || 'tot') + '|' + k;
       T[chave] = (T[chave] || 0) + v;
-      if (k !== 'aberto') return '<td class="n ' + k + '">' + R(v) + '</td>';
-      var at = val(ev, origem, 'atrasado');
+      var at = val(ev, origem, 'atrasado'), pe = val(ev, origem, 'pendente');
       T[chave + '|at'] = (T[chave + '|at'] || 0) + at;
-      return '<td class="n ' + (at > 0.009 ? 'atrasado' : 'pendente') + '">' + R(v) +
-        (at > 0.009 && Math.abs(at - v) > 0.009 ? '<div class="mini">atrasado ' + fR(at) + '</div>' : at > 0.009 ? '<div class="mini">atrasado</div>' : '') + '</td>';
+      T[chave + '|pe'] = (T[chave + '|pe'] || 0) + pe;
+      var aberto = k === 'aberto' || k === 'pendente' || k === 'atrasado';
+      var cls = k === 'aberto' ? (at > 0.009 ? 'atrasado' : 'pendente') : k;
+      return '<td class="n ' + cls + '">' + R(v) + (aberto && v > 0.009 ? (origem ? notas(ev, origem) : (k === 'aberto' ? resumo(at, pe) : '')) : '') + '</td>';
     };
     var celTot = function(origem, k) {
       var chave = (origem || 'tot') + '|' + k;
-      var v = _finRelR2(T[chave] || 0), at = _finRelR2(T[chave + '|at'] || 0);
-      return '<td class="n">' + R(v) + (k === 'aberto' && at > 0.009 ? '<div class="mini atrasado">atrasado ' + fR(at) + '</div>' : '') + '</td>';
+      var v = _finRelR2(T[chave] || 0), at = _finRelR2(T[chave + '|at'] || 0), pe = _finRelR2(T[chave + '|pe'] || 0);
+      return '<td class="n">' + R(v) + (k === 'aberto' ? resumo(at, pe) : '') + '</td>';
     };
     var abertas = function(ev) {
       if (sit === 'recebido') return '';
