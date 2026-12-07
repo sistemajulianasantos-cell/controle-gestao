@@ -909,8 +909,12 @@ function concSalvarDistribuicao() {
   var resumo = r.alocs.map(function(a) {
     return '• ' + (a.f.descricao || 'Parcela') + ': ' + fR(a.valor) + (a.valor >= _concRestante(a.f) - 0.009 ? ' (quita)' : ' (parcial, falta ' + fR(_concRestante(a.f) - a.valor) + ')');
   }).join('\n') + (r.sobra > 0.009 ? '\n• A mais: ' + fR(r.sobra) + ' (aguardando decisão do administrador)' : '');
+  // PIX único quitando 2+ parcelas inteiras → vira 1 parcela "Pagamento único" (pedido 12-07).
+  var quitaInteiras = r.alocs.filter(function(a) { return a.valor >= _concRestante(a.f) - 0.009 && !(a.f.extratoParciais || []).length; }).length;
+  if (quitaInteiras >= 2) resumo += '\n\nFoi um pagamento só: as ' + quitaInteiras + ' parcelas quitadas viram 1 parcela "Pagamento único" (o valor não muda).';
   sisDialogo('Distribuir o PIX de ' + fR(e.valor) + ' no contrato de ' + (c ? c.nome : '') + ':\n\n' + resumo, function() {
     var msgs = _concAplicarDistribuicao(e, r.alocs, r.sobra, c);
+    if (quitaInteiras >= 2 && typeof _finJuntarPagamentoUnico === 'function' && _finJuntarPagamentoUnico(e.id)) msgs.texto += ' Parcelas juntadas em 1 pagamento.';
     sv('financeiro'); sv('extratoBancario');
     closeM('mconc-vincular');
     alert2(msgs.aguardando ? msgs.texto : 'PIX distribuído no contrato. ' + msgs.texto, msgs.aguardando || r.sobra > 0.009 ? 'error' : 'success');

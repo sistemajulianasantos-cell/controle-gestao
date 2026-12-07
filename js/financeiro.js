@@ -622,7 +622,98 @@ function finReceberIntegral(contratoId) {
 // pagamento) ou com mais de 2 parcelas lançadas.
 function _finPlanoNaoPadrao(c, g) {
   const tipo = c && c.planoPagamento && c.planoPagamento.tipo;
-  return (tipo && tipo !== '20_80') || !!(g && g.parcelas && g.parcelas.filter(p => !p.isRecebidoAMais).length > 2);
+  return (tipo && tipo !== '20_80') || !!(g && g.parcelas && g.parcelas.filter(p => !p.isRecebidoAMais).length > 2)
+    || !!(g && g.parcelas && g.parcelas.some(p => p.juntadas)); // pago de uma vez (Pagamento único)
+}
+
+// ─── PAGAMENTO ÚNICO (pedido 12-07) ─────────────────────────────────────────
+// Um PIX só que quitou 2+ parcelas (ex.: Sinal + 80% pagos juntos) vira UMA
+// parcela paga, do jeito que o cliente pagou. As parcelas originais ficam
+// guardadas em f.juntadas (já como pendentes) para o Desfazer trazê-las de volta.
+function _finParcelasJuntaveis(extratoId) {
+  if (!extratoId) return [];
+  const lista = (D.financeiro || []).filter(f =>
+    f.status === 'pago' && f.extratoId === extratoId && !f.isRecebidoAMais && !f.isFechamento && !f.juntadas &&
+    !f.aprovacaoPendente && !f.comprovante && !f.temComprovante &&
+    !(f.excedente && f.excedente.status !== 'pendente') && !(f._ajustes || []).length &&
+    (f.extratoParciais || [extratoId]).every(id => id === extratoId));
+  // Todas do mesmo contrato.
+  const chave = f => f.contratoId || ((f.contrato || f.evento || '') + '|' + (f.data || ''));
+  return lista.length >= 2 && lista.every(f => chave(f) === chave(lista[0])) ? lista : [];
+}
+
+function _finCopiaPendente(f) {
+  const c = Object.assign({}, f);
+  const orig = f.valorOriginal !== undefined ? Number(f.valorOriginal) : Number(f.valorNum) || 0;
+  ['valorPago', 'dataPagamento', 'formaPagamento', 'temComprovante', 'comprovanteTipo', 'comprovanteNome', 'comprovante',
+   'extratoId', 'extratoParciais', 'recebidoParcial', 'aprovacaoPendente', 'excedente', '_ajustes', 'valorOriginal', '_quitadoPorAjuste'].forEach(k => { delete c[k]; });
+  c.status = 'pendente';
+  c.valorNum = orig;
+  c.valor = 'R$ ' + orig.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+  return c;
+}
+
+// Junta (não grava). Devolve a parcela nova ou null.
+function _finJuntarPagamentoUnico(extratoId) {
+  const partes = _finParcelasJuntaveis(extratoId)
+    .sort((a, b) => (a.vencimento || '9999').localeCompare(b.vencimento || '9999'));
+  if (!partes.length) return null;
+  const r2 = v => Math.round(v * 100) / 100;
+  const base = partes[0];
+  const orig = r2(partes.reduce((s, f) => s + (f.valorOriginal !== undefined ? Number(f.valorOriginal) : Number(f.valorNum) || 0), 0));
+  const pago = r2(partes.reduce((s, f) => s + (f.valorPago != null ? Number(f.valorPago) : Number(f.valorNum) || 0), 0));
+  const excPend = r2(partes.reduce((s, f) => s + (f.excedente && f.excedente.status === 'pendente' ? Number(f.excedente.valor) || 0 : 0), 0));
+  const rot = f => String(f.descricao || 'Parcela').split(/\s+[—–-]\s+/)[0];
+  const novo = {
+    id: _gerarId('FIN'),
+    contratoId: base.contratoId || '', contrato: base.contrato || '', evento: base.evento || '', data: base.data || '',
+    tipo: base.tipo || '', convidados: base.convidados || '', ordemParcela: base.ordemParcela,
+    descricao: 'Pagamento único (' + partes.map(rot).join(' + ') + ')',
+    vencimento: base.vencimento || '', valorOriginal: orig, valorNum: pago, valorPago: pago,
+    valor: 'R$ ' + pago.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
+    status: 'pago', dataPagamento: base.dataPagamento, formaPagamento: base.formaPagamento,
+    temComprovante: false, comprovanteTipo: '', comprovanteNome: base.comprovanteNome || '',
+    extratoId: extratoId, extratoParciais: [extratoId], _ajustes: [],
+    excedente: excPend > 0.009 ? Object.assign({}, partes.find(f => f.excedente).excedente, { valor: excPend }) : null,
+    juntadas: partes.map(_finCopiaPendente),
+  };
+  const ids = {};
+  partes.forEach(f => { ids[f.id] = true; });
+  const pos = D.financeiro.findIndex(f => ids[f.id]);
+  D.financeiro = D.financeiro.filter(f => !ids[f.id]);
+  D.financeiro.splice(Math.max(0, pos), 0, novo);
+  // O PIX da Conciliação passa a apontar para a parcela única.
+  const e = (D.extratoBancario || []).find(x => x.id === extratoId);
+  if (e && e.distribuicao) {
+    let soma = 0;
+    Object.keys(e.distribuicao).forEach(pid => { if (ids[pid]) { soma += Number(e.distribuicao[pid]) || 0; delete e.distribuicao[pid]; } });
+    e.distribuicao[novo.id] = r2(soma);
+    e.parcelaId = Object.keys(e.distribuicao)[0] || '';
+  } else if (e && ids[e.parcelaId]) e.parcelaId = novo.id;
+  return novo;
+}
+
+// Desfaz a junção: tira a parcela única e devolve as originais (pendentes).
+function _finSepararPagamentoUnico(f) {
+  if (!f || !f.juntadas) return false;
+  const pos = D.financeiro.findIndex(x => x.id === f.id);
+  D.financeiro = D.financeiro.filter(x => x.id !== f.id);
+  D.financeiro.splice(Math.max(0, pos), 0, ...f.juntadas.map(j => Object.assign({}, j)));
+  return true;
+}
+
+function finJuntarPagamentoUnico(extratoId) {
+  const partes = _finParcelasJuntaveis(extratoId);
+  if (!partes.length) { alert2('Essas parcelas não podem ser juntadas (já têm outro pagamento, comprovante ou ajuste).', 'error'); return; }
+  const total = partes.reduce((s, f) => s + (f.valorPago != null ? Number(f.valorPago) : Number(f.valorNum) || 0), 0);
+  sisDialogo('Estas ' + partes.length + ' parcelas foram pagas com um PIX só de ' + fR(total) + ':\n\n' +
+    partes.map(f => '• ' + (f.descricao || 'Parcela') + ' — ' + fR(f.valorPago != null ? f.valorPago : f.valorNum)).join('\n') +
+    '\n\nJuntar em 1 pagamento (como o cliente pagou)? O valor recebido não muda.', () => {
+      if (!_finJuntarPagamentoUnico(extratoId)) return;
+      sv('financeiro'); sv('extratoBancario');
+      alert2('Parcelas juntadas em 1 pagamento.');
+      if (typeof _finRefresh === 'function') _finRefresh(); else rFinanceiro();
+    }, { ok: 'Juntar em 1 pagamento' });
 }
 
 function _finContratosComParcelaFaltando() {
@@ -1190,7 +1281,19 @@ function _finListaDetalhada(parcelas, hoje) {
       td(acoes, 'white-space:nowrap;text-align:right') +
     `</tr>`;
   }).join('');
+  // Parcelas pagas com o mesmo PIX (Conciliação distribuiu): oferece juntar.
+  const pixVistos = {};
+  const avisoJuntar = parcelas.filter(f => f.extratoId && !pixVistos[f.extratoId] && (pixVistos[f.extratoId] = true))
+    .map(f => {
+      const partes = typeof _finParcelasJuntaveis === 'function' ? _finParcelasJuntaveis(f.extratoId) : [];
+      if (!partes.length || !partes.every(p => parcelas.indexOf(p) !== -1)) return '';
+      const total = partes.reduce((s, p) => s + (p.valorPago != null ? Number(p.valorPago) : Number(p.valorNum) || 0), 0);
+      return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text2)">` +
+        `${partes.length} parcelas foram pagas com um PIX só (${fR(total)} em ${fd(f.dataPagamento)}).` +
+        btn('Juntar em 1 pagamento', `finJuntarPagamentoUnico('${f.extratoId}')`, 'background:var(--blue);color:#fff') + `</div>`;
+    }).join('');
   return `<div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2);margin-top:2px">
+    ${avisoJuntar}
     <table style="width:100%;border-collapse:collapse">
       <thead><tr>${th('Parcela')}${th('Vencimento')}${th('Previsto')}${th('Pago')}${th('Pago em')}${th('Situação')}${th('Pago a mais')}${th('Comprovante')}${th('')}</tr></thead>
       <tbody>${linhas}</tbody>
@@ -1890,6 +1993,14 @@ function marcarPendente(id, semConfirmar) {
     // Janela do sistema (confirm() do navegador pode estar bloqueado).
     if (typeof sisDialogo === 'function') { sisDialogo(texto, () => marcarPendente(id, true), { ok: 'Desfazer pagamento' }); return; }
     if (!confirm(texto)) return;
+  }
+
+  // Pagamento único: desfazer devolve as parcelas originais, pendentes (o PIX
+  // volta a ficar sem vínculo na Conciliação, como no desfazer de sempre).
+  if (f.juntadas) {
+    _finSepararPagamentoUnico(f);
+    sv('financeiro'); _finRefresh();
+    return;
   }
 
   if (f._ajustes && f._ajustes.length) {
