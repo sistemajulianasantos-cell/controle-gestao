@@ -1354,7 +1354,19 @@ function rFinanceiroSintetico() {
         ${_finResumoParcelas(g.parcelas, hoje, _finChaveGrupo(g))}
         ${_finSituacaoClara(contrato, g)}
       </td>
-      <td style="padding:10px 14px;text-align:center">${_finPilula(g.pFch, hoje, { faltaValor: faltaFechamento && !fchDivergAprovada, aprovado: fchDivergAprovada, valorReal: valorFechamentoReal, diferenca: diferencaFechamento, refId: fchRecord?.id, aprovarFn: 'aprovarDivergenciaFechamento' })}</td>
+      <td style="padding:10px 14px;text-align:center">${(() => {
+        // Só o valor e a situação (pedido 12-07); vencimento, data do
+        // pagamento e Desfazer ficam na lista aberta das parcelas.
+        if (!g.pFch) return '<span style="color:var(--text3)">—</span>';
+        const s = _finSituacaoParcela(g.pFch, hoje);
+        const chaveG = String(_finChaveGrupo(g)).replace(/'/g, "\\'");
+        return `<div onclick="finToggleParcelas('${chaveG}')" title="Ver detalhes do fechamento" style="cursor:pointer">` +
+          `<div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text3)">${s.txt}</div>` +
+          `<div style="font-family:var(--mono);font-size:13px;font-weight:700;color:${s.cor}">${fR(valorFechamentoReal || g.pFch.valorNum)}</div>` +
+          (faltaFechamento && !fchDivergAprovada ? `<div style="font-size:10px;font-weight:600;color:var(--red)" title="Registrado: ${fR(valorFechamentoReal)} · Pago: ${fR(g.pFch.valorNum)}">${diferencaFechamento > 0 ? 'faltam' : 'a mais'} ${fR(Math.abs(diferencaFechamento))}</div>` +
+            (souAdminSub && fchRecord ? `<button class="btn-sm" onclick="event.stopPropagation();aprovarDivergenciaFechamento('${fchRecord.id}', ${diferencaFechamento})" style="font-size:9px;padding:1px 6px;margin-top:2px">Aprovar</button>` : '') : '') +
+        `</div>`;
+      })()}</td>
       <td style="padding:12px;text-align:right;font-family:var(--mono);font-weight:700;font-size:13px;color:${faltaContrato && !divergAprovada?'var(--red)':'var(--text)'}">
         ${fR(subtotal)}
         ${subtotalAviso}
