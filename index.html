@@ -2579,7 +2579,7 @@
 
 <script type="module">
 import { initializeApp }    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, onSnapshot, query, where, documentId, deleteField }
+import { initializeFirestore, getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, onSnapshot, query, where, documentId, deleteField }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, inMemoryPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -2594,7 +2594,10 @@ const firebaseConfig = {
 };
 
 const fbApp  = initializeApp(firebaseConfig);
-const db     = getFirestore(fbApp);
+// ignoreUndefinedProperties: campo com valor undefined (ex.: parcela antiga sem
+// algum dado) é simplesmente omitido, em vez de derrubar a gravação inteira
+// com "Unsupported field value: undefined" (erro na Conciliação 12-07).
+const db     = initializeFirestore(fbApp, { ignoreUndefinedProperties: true });
 const auth   = getAuth(fbApp);
 const DOC_ID = "principal";
 
