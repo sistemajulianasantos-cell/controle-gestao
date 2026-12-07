@@ -1279,6 +1279,7 @@ function salvarEdicaoContrato() {
   // parcelas já lançadas (ver "🔍 Verificar parcelas" no Financeiro para as
   // pendentes; parcelas já pagas exigem correção manual, de propósito).
   const valorNumEditado = parseFloat(opcaoEditada.replace(/[^\d,]/g, '').replace(',', '.')) || 0;
+  const valorAntes = typeof _planoValorContrato === 'function' ? _planoValorContrato(D.contratos[idx]) : (Number(D.contratos[idx].valorNum) || 0);
 
   D.contratos[idx] = {
     ...D.contratos[idx],
@@ -1316,6 +1317,18 @@ function salvarEdicaoContrato() {
     const abrir = () => planoAbrir(editado.id);
     if (typeof sisDialogo === 'function') sisDialogo('Este contrato não tem parcelas no Contas a Receber. Lançar agora (escolher o plano de pagamento)?', abrir, { ok: 'Lançar parcelas' });
     else abrir();
+  } else if (typeof planoDivergenciaValor === 'function' && typeof planoAbrir === 'function') {
+    // Valor mudou e as parcelas já lançadas seguem o valor antigo: pergunta
+    // antes de mexer (nada muda sozinho no financeiro) e abre o Plano, que
+    // refaz só as pendentes com o novo valor — as pagas não mudam.
+    const dv = planoDivergenciaValor(editado);
+    if (dv && Math.abs((typeof _planoValorContrato === 'function' ? _planoValorContrato(editado) : editado.valorNum) - valorAntes) >= 0.01) {
+      const abrir = () => planoAbrir(editado.id);
+      const texto = 'O valor do contrato mudou de ' + fR(valorAntes) + ' para ' + fR(dv.valor) + '.\n\n' +
+        'As parcelas no Contas a Receber ainda somam ' + fR(dv.soma) + ' (pago ' + fR(dv.pago) + ' + pendente ' + fR(dv.pendente) + ').\n\n' +
+        'Refazer as parcelas pendentes pelo novo valor? As parcelas já pagas não mudam.';
+      if (typeof sisDialogo === 'function') sisDialogo(texto, abrir, { ok: 'Refazer parcelas' });
+    }
   }
 }
 

@@ -235,6 +235,25 @@ function _planoParcelasDoContrato(c) {
   }).sort(function(a, b) { return (a.vencimento || '9999').localeCompare(b.vencimento || '9999'); });
 }
 
+// Parcelas (pagas + pendentes) que não somam o valor atual do contrato — ex.:
+// valor do contrato editado depois de lançar as parcelas (pedido 12-07).
+// Devolve null se bate (ou não há parcelas); senão { valor, soma, pago, pendente }.
+function planoDivergenciaValor(c) {
+  if (!c) return null;
+  var parcelas = _planoParcelasDoContrato(c);
+  if (!parcelas.length) return null;
+  var valor = _planoValorContrato(c);
+  if (!(valor > 0)) return null;
+  var pago = 0, pendente = 0;
+  parcelas.forEach(function(f) {
+    if (f.status === 'pago') pago += typeof _finValorNoContrato === 'function' ? _finValorNoContrato(f) : (Number(f.valorNum) || 0);
+    else pendente += Number(f.valorNum) || 0;
+  });
+  var soma = _planoR2(pago + pendente);
+  if (Math.abs(soma - valor) < 0.01) return null;
+  return { valor: valor, soma: soma, pago: _planoR2(pago), pendente: _planoR2(pendente) };
+}
+
 function _planoModalEl() {
   var el = document.getElementById('mplano');
   if (el) return el;

@@ -1093,6 +1093,7 @@ function rFinanceiroSintetico() {
       subtotalAviso = `
         <div style="font-size:10px;font-weight:600;color:var(--red);margin-top:2px" title="Valor do contrato: ${fR(valorContrato)} · Lançado nas parcelas: ${fR(totalParcelas)}">⚠ ${saldoContrato>0?'falta':'excedeu'} ${fR(Math.abs(saldoContrato))}</div>
         ${souAdminSub && contrato ? `<button class="btn-sm" onclick="aprovarDivergenciaContrato('${contrato.id}', ${saldoContrato})" style="font-size:9px;padding:1px 6px;margin-top:2px">✓ Aprovar</button>` : ''}
+        ${contrato && typeof planoAbrir === 'function' && g.parcelas.some(p => p.status !== 'pago') ? `<button class="btn-sm" onclick="planoAbrir('${contrato.id}')" style="font-size:9px;padding:1px 6px;margin-top:2px" title="Valor do contrato mudou: refaz só as parcelas pendentes pelo valor atual (as pagas não mudam)">Refazer pelo valor do contrato</button>` : ''}
       `;
     }
 
@@ -1117,8 +1118,7 @@ function rFinanceiroSintetico() {
       <td style="padding:12px;font-size:11px;color:var(--text3);white-space:nowrap">${fd(g.data)||'—'}</td>
       <td style="padding:12px">
         <strong style="font-size:13px">${g.nome}</strong>
-        ${contrato && typeof planoAbrir === 'function' ? `<div style="margin-top:4px"><button class="btn-sm" onclick="planoAbrir('${contrato.id}')" style="font-size:9px;padding:1px 6px" title="Ver ou mudar como o cliente vai pagar (20/80, 30/70, 50/50, parcelado…)">Plano: ${typeof planoRotulo === 'function' ? planoRotulo(contrato, g.parcelas.length) : ''}</button></div>` : ''}
-      </td>
+        ${contrato && typeof planoAbrir === 'function' ? `<div style="margin-top:4px"><button class="btn-sm" onclick="planoAbrir('${contrato.id}')" style="font-size:9px;padding:1px 6px" title="Ver ou mudar como o cliente vai pagar (20/80, 30/70, 50/50, parcelado…)">Plano: ${typeof planoRotulo === 'function' ? planoRotulo(contrato, g.parcelas.length) : ''}</button></div>` : ''}      </td>
       <td style="padding:12px;font-size:11px;color:var(--text3)">${g.tipo}<br>${g.convidados !== '—' ? g.convidados+' conv.' : ''}</td>
       <td style="padding:8px 12px">
         ${_finResumoParcelas(g.parcelas, hoje, _finChaveGrupo(g))}
