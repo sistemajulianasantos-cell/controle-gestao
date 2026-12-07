@@ -329,6 +329,7 @@ function _concCalcularSugestoes() {
       }
       var candidatas = Array.from(cand).sort(function(a, b) { return a - b; }).map(function(i) { return parcelas[i]; });
       candidatas.forEach(function(p) {
+        if (_concRecusado(e, p.f)) return; // ela marcou "não é deste cliente"
         var porCpf = !!(cpf && (cpf === p.cpf || (aprendidos[cpf] && aprendidos[cpf][p.chave])));
         var nome = _concComparaNome(tok, p.tokens);
         var forte = porCpf || (nome && nome.nivel === 'completo');
@@ -457,24 +458,60 @@ function concPixParaParcela(f) {
     var tokC = _concTokens([f.contrato, f.evento, c && c.nome].filter(Boolean).join(' '));
     var cpfC = _concDig(c && c.cpf);
     var mesmos = lista.filter(function(e) {
-      if (e.ignorado || _concConciliada(e) || Math.abs(e.valor - restante) > 0.01) return false;
+      if (e.ignorado || _concRecusado(e, f) || _concConciliada(e) || Math.abs(e.valor - restante) > 0.01) return false;
       if (ref && _concDiasEntre(e.data, ref) > 120) return false;
       var n = _concComparaNome(_concTokens(e.razao), tokC);
       return (cpfC && _concDig(e.cpf) === cpfC) || (n && n.nivel === 'completo');
     });
     if (mesmos.length === 1) return { e: mesmos[0], motivo: 'mesmo pagador · valor igual' };
   }
-  var porSug = lista.find(function(e) { var s = sug[e.id]; return s && s.parcelaId === f.id; });
+  var porSug = lista.find(function(e) { var s = sug[e.id]; return s && s.parcelaId === f.id && !_concRecusado(e, f); });
   if (porSug) return { e: porSug, motivo: sug[porSug.id].motivo };
   if (!(restante > 0.009)) return null;
   var iguais = lista.filter(function(e) {
-    if (e.ignorado || _concConciliada(e) || Math.abs(e.valor - restante) > 0.01) return false;
+    if (e.ignorado || _concRecusado(e, f) || _concConciliada(e) || Math.abs(e.valor - restante) > 0.01) return false;
     var s = sug[e.id];
     if (s && s.parcelaId && s.valorIgual) return false; // já sugerido para outra parcela
     return !ref || _concDiasEntre(e.data, ref) <= 120;
   });
   return iguais.length === 1 ? { e: iguais[0], motivo: 'mesmo valor (pagador com outro nome — confira)' } : null;
 }
+// "Não é deste cliente" (pedido 12-07): o PIX deixa de ser sugerido para
+// qualquer parcela desse contrato. Fica gravado no próprio PIX (e.naoEDe).
+function _concChaveRecusa(f) {
+  var k = typeof _finChaveContrato === 'function' ? _finChaveContrato(f) : (f.contratoId || '');
+  return k || ('parcela|' + f.id);
+}
+function _concRecusado(e, f) {
+  return !!(e && f && e.naoEDe && e.naoEDe.indexOf(_concChaveRecusa(f)) !== -1);
+}
+function concPixNaoEDoCliente(entradaId, parcelaId) {
+  var e = _concLista().find(function(x) { return x.id === entradaId; });
+  var f = _concParcela(parcelaId);
+  if (!e || !f) return;
+  var cliente = f.evento || f.contrato || 'este cliente';
+  sisDialogo('O PIX de ' + fR(e.valor) + ' (' + (e.razao || e.lancamento) + ', ' + fd(e.data) + ') não é de ' + cliente + '?\n\n' +
+    'Ele deixa de ser sugerido para esse cliente. Continua livre na Conciliação para ligar ao cliente certo.', function() {
+    e.naoEDe = (e.naoEDe || []).concat(_concChaveRecusa(f));
+    e.naoEDeNomes = (e.naoEDeNomes || []).concat(cliente);
+    _concSugMemo = null;
+    sv('extratoBancario');
+    alert2('Ok — esse PIX não vai mais aparecer para ' + cliente + '.', 'success');
+    var pgFin = document.getElementById('page-financeiro');
+    if (pgFin && pgFin.classList.contains('active') && typeof _finRefresh === 'function') _finRefresh();
+    if (typeof rConciliacao === 'function') rConciliacao();
+  }, { ok: 'Não é deste cliente' });
+}
+
+function concPixLimparRecusas(entradaId) {
+  var e = _concLista().find(function(x) { return x.id === entradaId; });
+  if (!e) return;
+  e.naoEDe = []; e.naoEDeNomes = [];
+  _concSugMemo = null;
+  sv('extratoBancario');
+  rConciliacao();
+}
+
 function concVincularPixParcela(entradaId, parcelaId) {
   var e = _concLista().find(function(x) { return x.id === entradaId; });
   _concVincular(e, _concParcela(parcelaId));
@@ -1175,7 +1212,9 @@ function _concLinhaHTML(e, s) {
         (contratoIdLinha ? '<button class="btn-sm" onclick="concAbrirDistribuir(\'' + e.id + '\',\'' + contratoIdLinha + '\',' + contratoIdxLinha + ')" style="background:var(--blue);color:#fff" title="Liga o PIX ao cliente e você decide como distribuir no que está em aberto">Vincular ao cliente</button>' : '') +
         (contratoIdLinha && typeof planoAbrir === 'function' ? '<button class="btn-sm" onclick="concAjustarParcelas(\'' + e.id + '\',\'' + contratoIdLinha + '\')" style="background:var(--bg3)" title="Mudar o plano de pagamento deste contrato (nº de parcelas) a partir dos PIX dele — atualiza o contrato e o Contas a Receber">Ajustar parcelas</button>' : '') +
         '<button class="btn-sm" onclick="concIgnorar(\'' + e.id + '\',true)" style="background:var(--bg3)">Ignorar</button>' +
-      '</div>';
+      '</div>' +
+      ((e.naoEDe || []).length ? '<div style="font-size:10px;color:var(--text3);margin-top:4px">Não é de: ' + _concEsc((e.naoEDeNomes || []).join(', ')) +
+        ' <a href="#" onclick="event.preventDefault();concPixLimparRecusas(\'' + e.id + '\')" style="color:var(--blue)">desfazer</a></div>' : '');
   }
   return '<div style="background:var(--bg2);border:1px solid var(--border);border-left:3px solid ' + cor + ';border-radius:var(--radius);padding:10px 14px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">' +
     '<div style="font-family:var(--mono);font-size:12px;color:var(--text);min-width:78px">' + fd(e.data) + '</div>' +

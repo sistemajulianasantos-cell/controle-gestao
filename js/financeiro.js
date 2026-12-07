@@ -1570,6 +1570,7 @@ function _finSituacaoClara(c, g) {
       temPix = true;
       const quem = String(m.e.razao || m.e.lancamento || '').replace(/</g, '&lt;').replace(/"/g, '&quot;');
       acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concVincularPixParcela('${m.e.id}','${p.id}')" style="${btnCss};border-color:var(--blue)" title="${quem} · ${String(m.motivo || '').replace(/"/g, '&quot;')}">Vincular PIX ${fd(m.e.data)} ${fR(m.e.valor)} · ${(p.isFechamento ? 'Fechamento' : _finRotuloParcela(p)).replace(/</g, '&lt;')}</button>`);
+      if (typeof concPixNaoEDoCliente === 'function') acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concPixNaoEDoCliente('${m.e.id}','${p.id}')" style="${btnCss}" title="Esse PIX não é deste cliente — para de sugerir aqui">Não é deste cliente</button>`);
     });
   }
   if (!acoes.length && !temPix && falta > 0.009) acoes.push(_finBotoesRecebido(pendentes));
