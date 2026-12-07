@@ -732,7 +732,11 @@ function _finOrganizarAnalise(c) {
   const pagas = parcelas.filter(f => f.status === 'pago');
   const jaOk = pagas.length === pix.length && !parcelas.some(f => f._quitadoPorAjuste || (f.excedente && f.excedente.status === 'abatido') || (f.extratoParciais || []).length > 1 || (f.status !== 'pago' && (f.extratoParciais || []).length))
     && pix.every(p => pagas.some(f => f.extratoId === p.e.id && Math.abs((Number(f.valorPago != null ? f.valorPago : f.valorNum) || 0) - p.valor) < 0.01));
-  return { parcelas, pix, valor, recebido, falta: Math.round((valor - recebido) * 100) / 100, jaOk };
+  // O pendente também tem que bater com o que falta (parcela sobrando = não ok).
+  const falta = Math.round((valor - recebido) * 100) / 100;
+  const pendSoma = parcelas.filter(f => f.status !== 'pago').reduce((s, f) => s + (Number(f.valorNum) || 0), 0);
+  const pendOk = Math.abs(pendSoma - Math.max(0, falta)) < 0.01;
+  return { parcelas, pix, valor, recebido, falta, jaOk: jaOk && pendOk };
 }
 
 function finOrganizarPeloExtrato(contratoId) {
@@ -1348,6 +1352,7 @@ function rFinanceiroSintetico() {
       <td style="padding:12px;font-size:11px;color:var(--text3)">${g.tipo}<br>${g.convidados !== '—' ? g.convidados+' conv.' : ''}</td>
       <td style="padding:8px 12px">
         ${_finResumoParcelas(g.parcelas, hoje, _finChaveGrupo(g))}
+        ${_finSituacaoClara(contrato, g)}
       </td>
       <td style="padding:10px 14px;text-align:center">${_finPilula(g.pFch, hoje, { faltaValor: faltaFechamento && !fchDivergAprovada, aprovado: fchDivergAprovada, valorReal: valorFechamentoReal, diferenca: diferencaFechamento, refId: fchRecord?.id, aprovarFn: 'aprovarDivergenciaFechamento' })}</td>
       <td style="padding:12px;text-align:right;font-family:var(--mono);font-weight:700;font-size:13px;color:${faltaContrato && !divergAprovada?'var(--red)':'var(--text)'}">
@@ -1517,7 +1522,37 @@ function _finResumoParcelas(parcelas, hoje, chave) {
     bloco(atrasado > 0.009 ? 'Pendente · atrasado' : 'Pendente', pendente, atrasado > 0.009 ? 'var(--red)' : 'var(--amber)') +
     `<div style="font-size:10px;color:var(--text3)">${aberto ? '▾' : '▸'} ${parcelas.length} parcela${parcelas.length > 1 ? 's' : ''}` +
       (avisos ? `<div style="color:var(--amber);font-weight:600">! ${avisos} aguardando decisão</div>` : '') + '</div>' +
-  '</div>' + _finBotoesRecebido(pendentes);
+  '</div>';
+}
+
+// Frase clara do contrato no Sintético (12-07): ela não conseguia saber se o
+// cliente quitou — a linha mostrava pago, pendente, total e "aprovado" juntos.
+// Conta o DINHEIRO recebido (valor pago de verdade, inclusive a mais) contra o
+// valor do contrato. Uma ação só: Organizar pelo extrato (parcelas não batem
+// com os PIX) ou Registrar pagamento (falta receber).
+function _finSituacaoClara(c, g) {
+  const parcelas = (g && g.parcelas) || [];
+  if (!parcelas.length) return '';
+  const valor = c ? _finValorDoContrato(c) : parcelas.reduce((s, p) => s + (Number(p.valorOriginal !== undefined ? p.valorOriginal : p.valorNum) || 0), 0);
+  const recebido = Math.round(parcelas.filter(p => p.status === 'pago')
+    .reduce((s, p) => s + (p.valorPago != null ? Number(p.valorPago) || 0 : Number(p.valorNum) || 0), 0) * 100) / 100;
+  const falta = Math.round((valor - recebido) * 100) / 100;
+  const pendentes = parcelas.filter(p => p.status !== 'pago');
+  let txt, cor;
+  if (!(valor > 0)) return '';
+  if (Math.abs(falta) < 0.01) { txt = 'Quitado: recebeu ' + fR(recebido) + ' de ' + fR(valor); cor = 'var(--green)'; }
+  else if (falta < 0) { txt = 'Quitado, com ' + fR(-falta) + ' a mais (recebeu ' + fR(recebido) + ' de ' + fR(valor) + ')'; cor = 'var(--green)'; }
+  else { txt = 'Falta receber ' + fR(falta) + (recebido > 0 ? ' (recebeu ' + fR(recebido) + ' de ' + fR(valor) + ')' : ' de ' + fR(valor)); cor = 'var(--amber)'; }
+  const btnCss = 'font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)';
+  let acao = '';
+  const a = c && typeof _finOrganizarAnalise === 'function' && !c.organizadoPeloExtrato ? _finOrganizarAnalise(c) : null;
+  if (a && !a.jaOk) {
+    acao = `<button class="btn-sm" onclick="event.stopPropagation();finOrganizarPeloExtrato('${c.id}')" style="${btnCss}" title="As parcelas não batem com os PIX que o cliente fez: deixa uma linha por PIX">Organizar pelo extrato</button>`;
+    if (falta <= 0.009 && pendentes.length) txt += ' · a parcela pendente está sobrando';
+  } else if (falta > 0.009) {
+    acao = _finBotoesRecebido(pendentes);
+  }
+  return `<div style="text-align:center;margin-top:5px"><div style="font-size:11px;font-weight:700;color:${cor}">${txt}</div>${acao ? '<div style="margin-top:4px">' + acao + '</div>' : ''}</div>`;
 }
 
 // "Recebido" direto na linha do Sintético (12-07): com as parcelas
