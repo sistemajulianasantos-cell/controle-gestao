@@ -392,7 +392,8 @@ function rResultadoEvento() {
       '<td style="text-align:right;font-family:var(--mono);color:var(--text2)">' + _reR(x.lucroPrev) + '</td>' +
       '<td style="text-align:right;font-family:var(--mono);font-weight:700;color:' + _reCor(x.lucroReal) + '">' + _reR(x.lucroReal) + '</td>' +
       '<td style="text-align:right;font-family:var(--mono);color:' + _reCor(x.lucroReal) + '">' + _rePct(x.margemReal) + '</td>' +
-      '<td style="font-size:11px;color:' + s.cor + '">' + s.txt + '</td>' +
+      '<td style="font-size:11px;color:' + s.cor + '">' + s.txt +
+        (!x.orc ? ' <button class="btn-sm" style="margin-left:4px" onclick="event.stopPropagation();reAbrirVinculo(\'' + _reEsc(x.c.id) + '\')">Vincular orçamento</button>' : '') + '</td>' +
       '<td style="font-size:11px;color:var(--text3);white-space:nowrap">' + (aberto ? 'Fechar' : 'Ver') + '</td></tr>';
     if (aberto) html += '<tr><td colspan="9" style="padding:0;background:var(--bg2)">' + _reDetalheHtml(x) + '</td></tr>';
   });
@@ -444,7 +445,9 @@ function _reDetalheHtml(x) {
       x.avisos.map(function(a) { return '<div>' + _reEsc(a) + '</div>'; }).join('') + '</div>';
   }
 
-  html += '<div style="display:flex;justify-content:flex-end;margin-bottom:8px"><button class="btn btn-primary" onclick="event.stopPropagation();reGerarPdf(\'' + _reEsc(x.c.id) + '\')">Gerar PDF do resultado</button></div>';
+  html += '<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px">' +
+    '<button class="btn" style="background:var(--bg3);border:1px solid var(--border2)" onclick="event.stopPropagation();reAbrirVinculo(\'' + _reEsc(x.c.id) + '\')">' + (x.orc ? 'Trocar orçamento' : 'Vincular orçamento') + '</button>' +
+    '<button class="btn btn-primary" onclick="event.stopPropagation();reGerarPdf(\'' + _reEsc(x.c.id) + '\')">Gerar PDF do resultado</button></div>';
 
   html += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px"><thead><tr>' +
     '<th style="' + td + ';text-align:left"></th><th style="' + num + '">Previsto</th><th style="' + num + '">Real</th><th style="' + num + '">Diferença</th></tr></thead><tbody>';
@@ -502,6 +505,91 @@ function _reDetalheHtml(x) {
       }).join('') + '</tbody></table>';
   }
   return html + '</div>';
+}
+
+// ─── VINCULAR ORÇAMENTO À MÃO (pedido 12-07) ────────────────────────────────
+// Contrato feito fora do "Gerar contrato" não tem orcamentoId. Aqui ela
+// escolhe o orçamento; grava só contrato.orcamentoId (o mesmo campo que o
+// Gerar contrato grava). O orçamento não é alterado.
+var _reVincId = '';
+function reAbrirVinculo(contratoId) {
+  _reVincId = contratoId;
+  var el = document.getElementById('mre-vinculo');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'modal-overlay';
+    el.id = 'mre-vinculo';
+    el.innerHTML = '<div class="modal" style="max-width:640px;width:95%"><div id="mre-vinculo-corpo" style="padding:16px 18px"></div></div>';
+    document.body.appendChild(el);
+  }
+  var c = (D.contratos || []).find(function(k) { return k.id === contratoId; });
+  if (!c) return;
+  document.getElementById('mre-vinculo-corpo').innerHTML =
+    '<div style="font-size:14px;font-weight:700">Vincular orçamento</div>' +
+    '<div style="font-size:12px;color:var(--text2);margin:4px 0 10px">Contrato: <b>' + _reEsc(c.nomeEvento || c.nome) + '</b> · ' + _reEsc(fd(c.data)) + (c.nome && c.nomeEvento ? ' · ' + _reEsc(c.nome) : '') + '</div>' +
+    '<input id="mre-vinculo-busca" class="inp" type="text" placeholder="Buscar por cliente, nº da proposta ou data" oninput="_reListaVinculo()" style="width:100%;box-sizing:border-box">' +
+    '<div id="mre-vinculo-lista" style="max-height:380px;overflow-y:auto;margin-top:8px"></div>' +
+    '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:12px">' +
+      (c.orcamentoId ? '<button class="btn" style="background:var(--bg3);color:var(--red)" onclick="reVincular(\'\')">Desvincular</button>' : '<span></span>') +
+      '<button class="btn" style="background:var(--bg3)" onclick="closeM(\'mre-vinculo\')">Fechar</button></div>';
+  openM('mre-vinculo');
+  _reListaVinculo();
+  var b = document.getElementById('mre-vinculo-busca'); if (b) b.focus();
+}
+
+function _reListaVinculo() {
+  var cont = document.getElementById('mre-vinculo-lista');
+  var c = (D.contratos || []).find(function(k) { return k.id === _reVincId; });
+  if (!cont || !c) return;
+  var busca = _reNorm((document.getElementById('mre-vinculo-busca') || {}).value);
+  var tc = c.data ? new Date(c.data + 'T12:00:00').getTime() : 0;
+  var nomeC = _reNorm(c.nome), nomeE = _reNorm(c.nomeEvento);
+  var usados = {};
+  (D.contratos || []).forEach(function(k) { if (k.orcamentoId && k.id !== c.id && k.status !== 'cancelado') usados[k.orcamentoId] = k; });
+  var lista = (D.orcamentos || []).map(function(o) {
+    var sol = typeof _orcNomeSolicitante === 'function' ? _orcNomeSolicitante(o) : '';
+    var to = o.dataEvento ? new Date(o.dataEvento + 'T12:00:00').getTime() : 0;
+    var dias = tc && to ? Math.abs(tc - to) / 86400000 : 9999;
+    var nomeO = _reNorm(o.nomeCliente), nomeS = _reNorm(sol);
+    var mesmoNome = !!(nomeO && (nomeO === nomeC || nomeO === nomeE)) || !!(nomeS && (nomeS === nomeC || nomeS === nomeE));
+    return { o: o, sol: sol, dias: dias, nota: (dias < 0.5 ? 0 : dias) - (mesmoNome ? 1000 : 0),
+      texto: _reNorm([o.numeroProposta, o.nomeCliente, sol, fd(o.dataEvento), o.dataEvento].join(' ')) };
+  }).filter(function(x) { return !busca || x.texto.indexOf(busca) !== -1; })
+    .sort(function(a, b) { return a.nota - b.nota; }).slice(0, 60);
+  if (!lista.length) { cont.innerHTML = '<div style="font-size:12px;color:var(--text3);padding:10px">Nenhum orçamento encontrado.</div>'; return; }
+  cont.innerHTML = lista.map(function(x) {
+    var o = x.o, atual = c.orcamentoId === o.id, outro = usados[o.id];
+    var valor = 0;
+    try { var r = _orcCalcResumo(o); valor = (c.pacote || o.pacoteFechado) === 'essencial' ? r.valorTotalEssencial : r.valorTotal; } catch (e) {}
+    return '<div style="display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--border)' + (atual ? ';background:var(--bg3)' : '') + '">' +
+      '<div style="flex:1;font-size:12px"><b>' + _reEsc(o.nomeCliente || 'Sem nome') + '</b>' +
+        (x.sol && x.sol !== o.nomeCliente ? ' <span style="color:var(--text2)">· ' + _reEsc(x.sol) + '</span>' : '') +
+        '<div style="font-size:11px;color:var(--text3)">' + (o.numeroProposta ? _reEsc(o.numeroProposta) + ' · ' : '') + _reEsc(fd(o.dataEvento) || 'sem data') +
+        ' · ' + (o.convidados || 0) + ' convidados' + (valor ? ' · ' + _reR(valor) : '') +
+        (x.dias < 0.5 ? ' · <b style="color:var(--green)">mesma data</b>' : '') +
+        (outro ? ' · <span style="color:var(--amber)">já ligado a ' + _reEsc(outro.nomeEvento || outro.nome) + '</span>' : '') + '</div></div>' +
+      (atual ? '<span style="font-size:11px;color:var(--green)">Vinculado</span>'
+        : '<button class="btn-sm" onclick="reVincular(\'' + _reEsc(o.id) + '\')">Vincular</button>') + '</div>';
+  }).join('');
+}
+
+function reVincular(orcId) {
+  var c = (D.contratos || []).find(function(k) { return k.id === _reVincId; });
+  if (!c) return;
+  var outro = orcId && (D.contratos || []).find(function(k) { return k.id !== c.id && k.orcamentoId === orcId && k.status !== 'cancelado'; });
+  var gravar = function() {
+    if (orcId) c.orcamentoId = orcId; else delete c.orcamentoId;
+    sv('contratos');
+    closeM('mre-vinculo');
+    _reAberto = c.id;
+    rResultadoEvento();
+    alert2(orcId ? 'Orçamento vinculado ao contrato.' : 'Orçamento desvinculado.');
+  };
+  if (outro && typeof sisDialogo === 'function') {
+    sisDialogo('Este orçamento já está ligado ao contrato "' + (outro.nomeEvento || outro.nome) + '" (' + fd(outro.data) + ').\nLigar também a este contrato?', gravar, { ok: 'Vincular mesmo assim' });
+    return;
+  }
+  gravar();
 }
 
 // ─── PDF (janela de impressão → Salvar como PDF) ────────────────────────────
