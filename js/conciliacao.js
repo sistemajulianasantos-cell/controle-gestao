@@ -448,11 +448,25 @@ function concPixParaParcela(f) {
   var lista = _concLista();
   if (!lista.length) return null;
   var sug = _concSugestoesMemo();
+  var restante = _concRestante(f);
+  var ref = f.vencimento || f.data || '';
+  // 1º: mesmo valor E mesmo pagador (nome do contrato) — mesmo que a
+  // sugestão geral tenha mandado esse PIX para outro cliente de nome parecido.
+  if (restante > 0.009) {
+    var c = _concContratoDaParcela(f);
+    var tokC = _concTokens([f.contrato, f.evento, c && c.nome].filter(Boolean).join(' '));
+    var cpfC = _concDig(c && c.cpf);
+    var mesmos = lista.filter(function(e) {
+      if (e.ignorado || _concConciliada(e) || Math.abs(e.valor - restante) > 0.01) return false;
+      if (ref && _concDiasEntre(e.data, ref) > 120) return false;
+      var n = _concComparaNome(_concTokens(e.razao), tokC);
+      return (cpfC && _concDig(e.cpf) === cpfC) || (n && n.nivel === 'completo');
+    });
+    if (mesmos.length === 1) return { e: mesmos[0], motivo: 'mesmo pagador · valor igual' };
+  }
   var porSug = lista.find(function(e) { var s = sug[e.id]; return s && s.parcelaId === f.id; });
   if (porSug) return { e: porSug, motivo: sug[porSug.id].motivo };
-  var restante = _concRestante(f);
   if (!(restante > 0.009)) return null;
-  var ref = f.vencimento || f.data || '';
   var iguais = lista.filter(function(e) {
     if (e.ignorado || _concConciliada(e) || Math.abs(e.valor - restante) > 0.01) return false;
     var s = sug[e.id];
