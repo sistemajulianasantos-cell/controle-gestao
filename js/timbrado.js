@@ -18,8 +18,9 @@
   [TOPO, RODAPE].forEach(function(p) { var i = new Image(); i.src = url(p); });
 
   var CSS =
-    '.rt-topo{display:block;margin:0 0 8px}' +
-    '.rt-topo img{width:18mm;height:auto;display:block}' +
+    '.rt-topo{display:flex;align-items:center;gap:6mm;margin:0 0 10px}' +
+    '.rt-topo img{width:18mm;height:auto;display:block;flex:0 0 auto}' +
+    '.rt-titulo{flex:1;min-width:0}.rt-titulo h1,.rt-titulo h2{margin:0 0 2px}' +
     '.rt-rodape{display:none}' +
     'table.rt-pag{width:100%!important;border-collapse:collapse!important;border:none!important;margin:0!important;background:none!important}' +
     'table.rt-pag>thead>tr>td,table.rt-pag>tbody>tr>td,table.rt-pag>tfoot>tr>td{padding:0!important;border:none!important;background:none!important;vertical-align:top!important}' +
@@ -27,7 +28,7 @@
     'table.rt-pag>thead,table.rt-pag>tfoot{display:none}' +
     '@media print{' +
       'html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-      '.rt-topo{position:fixed;top:0;left:0;margin:0;z-index:5}' +
+      '.rt-topo{position:fixed;top:0;left:0;right:0;margin:0;z-index:5}' +
       '.rt-rodape{display:block;position:fixed;bottom:0;right:0;z-index:5}' +
       '.rt-rodape img{width:30mm;height:auto;display:block}' +
       'table.rt-pag>thead{display:table-header-group}' +
@@ -54,7 +55,16 @@
       while (d.body.firstChild) alvo.appendChild(d.body.firstChild);
       var topo = d.createElement('div');
       topo.className = 'rt-topo';
-      topo.innerHTML = '<img src="' + url(TOPO) + '" alt="romero.">';
+      topo.innerHTML = '<img src="' + url(TOPO) + '" alt="romero."><div class="rt-titulo"></div>';
+      // Título do documento ao lado da logo (pedido 12-07): o 1º título
+      // (h1/h2/.print-title/.ft-head) e a linha de subtítulo logo abaixo dele.
+      var tit = alvo.querySelector('h1, h2, .print-title, .ft-head');
+      if (tit) {
+        var sub = tit.nextElementSibling;
+        var caixa = topo.querySelector('.rt-titulo');
+        caixa.appendChild(tit);
+        if (sub && /(^|\s)(sub|print-sub|ft-sub)(\s|$)/.test(sub.className || '')) caixa.appendChild(sub);
+      }
       var rod = d.createElement('div');
       rod.className = 'rt-rodape';
       rod.innerHTML = '<img src="' + url(RODAPE) + '" alt="romero. coquetéis exclusivos">';
