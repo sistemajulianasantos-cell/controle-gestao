@@ -623,7 +623,8 @@ function finReceberIntegral(contratoId) {
 function _finPlanoNaoPadrao(c, g) {
   const tipo = c && c.planoPagamento && c.planoPagamento.tipo;
   return (tipo && tipo !== '20_80') || !!(g && g.parcelas && g.parcelas.filter(p => !p.isRecebidoAMais).length > 2)
-    || !!(g && g.parcelas && g.parcelas.some(p => p.juntadas)); // pago de uma vez (Pagamento único)
+    || !!(g && g.parcelas && g.parcelas.some(p => p.juntadas)) // pago de uma vez (Pagamento único)
+    || !!(c && c.organizadoPeloExtrato);                       // parcelas = PIX do extrato
 }
 
 // ─── PAGAMENTO ÚNICO (pedido 12-07) ─────────────────────────────────────────
@@ -691,6 +692,140 @@ function _finJuntarPagamentoUnico(extratoId) {
     e.parcelaId = Object.keys(e.distribuicao)[0] || '';
   } else if (e && ids[e.parcelaId]) e.parcelaId = novo.id;
   return novo;
+}
+
+// ─── ORGANIZAR PELO EXTRATO (pedido 12-07) ──────────────────────────────────
+// Parcelas do plano x PIX que o cliente fez de verdade viravam "abatido nas
+// próximas", "quitada por valor a mais" etc. — impossível de entender. Aqui
+// cada PIX ligado ao contrato vira UMA parcela paga (data e valor do extrato);
+// o que falta do contrato fica numa parcela "Restante" pendente; pago a mais
+// fica sinalizado (excedente pendente, o admin decide). As parcelas antigas e
+// o vínculo dos PIX ficam guardados em c.organizadoPeloExtrato (Desfazer).
+function _finOrganizarAnalise(c) {
+  if (!c || typeof _planoParcelasDoContrato !== 'function') return null;
+  const parcelas = _planoParcelasDoContrato(c);
+  if (!parcelas.length) return null;
+  const extrato = D.extratoBancario || [];
+  const pixIds = {};
+  for (const f of parcelas) {
+    if (f.isRecebidoAMais || f.aprovacaoPendente || f.comprovante || f.temComprovante) return null;
+    if (f.excedente && f.excedente.status === 'receita') return null;
+    const ids = [].concat(f.extratoId ? [f.extratoId] : [], f.extratoParciais || []);
+    if (f.status === 'pago' && !ids.length && !f._quitadoPorAjuste) return null; // pago à mão: não mexe
+    ids.forEach(id => { pixIds[id] = true; });
+  }
+  const idsParc = {};
+  parcelas.forEach(f => { idsParc[f.id] = true; (f.juntadas || []).forEach(j => { idsParc[j.id] = true; }); });
+  const pix = Object.keys(pixIds).map(id => extrato.find(e => e.id === id)).filter(Boolean).map(e => {
+    // PIX distribuído entre contratos: só a parte deste contrato.
+    let v = e.valor;
+    if (e.distribuicao) {
+      const ks = Object.keys(e.distribuicao);
+      if (ks.some(k => !idsParc[k])) v = ks.filter(k => idsParc[k]).reduce((s, k) => s + (Number(e.distribuicao[k]) || 0), 0);
+    }
+    return { e, valor: Math.round(v * 100) / 100 };
+  }).filter(p => p.valor > 0.009).sort((a, b) => a.e.data.localeCompare(b.e.data));
+  if (!pix.length) return null;
+  const valor = typeof _planoValorContrato === 'function' ? _planoValorContrato(c) : (Number(c.valorNum) || 0);
+  const recebido = Math.round(pix.reduce((s, p) => s + p.valor, 0) * 100) / 100;
+  // Já está organizado (1 parcela paga por PIX, sem abatimento)?
+  const pagas = parcelas.filter(f => f.status === 'pago');
+  const jaOk = pagas.length === pix.length && !parcelas.some(f => f._quitadoPorAjuste || (f.excedente && f.excedente.status === 'abatido') || (f.extratoParciais || []).length > 1 || (f.status !== 'pago' && (f.extratoParciais || []).length))
+    && pix.every(p => pagas.some(f => f.extratoId === p.e.id && Math.abs((Number(f.valorPago != null ? f.valorPago : f.valorNum) || 0) - p.valor) < 0.01));
+  return { parcelas, pix, valor, recebido, falta: Math.round((valor - recebido) * 100) / 100, jaOk };
+}
+
+function finOrganizarPeloExtrato(contratoId) {
+  const c = (D.contratos || []).find(x => x.id === contratoId);
+  const a = _finOrganizarAnalise(c);
+  if (!a) { alert2('Este contrato tem pagamento lançado à mão ou aguardando decisão — não dá para organizar pelo extrato.', 'error'); return; }
+  const linhas = a.pix.map(p => '• PIX ' + fd(p.e.data) + ' — ' + fR(p.valor) + ' — pago').join('\n') +
+    (a.falta > 0.009 ? '\n• Restante — ' + fR(a.falta) + ' — pendente' : '') +
+    (a.falta < -0.009 ? '\n\nPago ' + fR(-a.falta) + ' a mais que o contrato: fica sinalizado para o administrador decidir.' : '');
+  sisDialogo('Organizar as parcelas de ' + (c.nomeEvento || c.nome) + ' do jeito que o cliente pagou (contrato ' + fR(a.valor) + '):\n\n' + linhas +
+    '\n\nAs ' + a.parcelas.length + ' parcelas de hoje saem da lista (ficam guardadas — dá para desfazer). O valor recebido não muda.', () => {
+    _finOrganizarAplicar(c, a);
+    sv('financeiro'); sv('extratoBancario'); sv('contratos');
+    alert2('Parcelas organizadas pelo extrato.');
+    _finRefresh();
+  }, { ok: 'Organizar' });
+}
+
+function _finOrganizarAplicar(c, a) {
+  const r2 = v => Math.round(v * 100) / 100;
+  const fmt = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+  const base = a.parcelas[0];
+  const comum = { contratoId: c.id, contrato: c.nome || base.contrato || '', evento: c.nomeEvento || c.nome || base.evento || '',
+    data: c.data || base.data || '', tipo: c.tipo || base.tipo || '', convidados: c.convidados || base.convidados || '' };
+  const ids = {};
+  a.parcelas.forEach(f => { ids[f.id] = true; (f.juntadas || []).forEach(j => { ids[j.id] = true; }); });
+  // Guarda para o Desfazer: parcelas e vínculo dos PIX como estavam.
+  c.organizadoPeloExtrato = {
+    em: new Date().toISOString(), por: (typeof perfilAtual !== 'undefined' && perfilAtual) || '',
+    anteriores: JSON.parse(JSON.stringify(a.parcelas)),
+    pix: a.pix.map(p => ({ id: p.e.id, parcelaId: p.e.parcelaId || '', modo: p.e.modo || '', distribuicao: p.e.distribuicao ? JSON.parse(JSON.stringify(p.e.distribuicao)) : null })),
+  };
+  const pos = D.financeiro.findIndex(f => ids[f.id]);
+  D.financeiro = D.financeiro.filter(f => !ids[f.id]);
+  const novas = [];
+  a.pix.forEach((p, i) => {
+    const ultimo = i === a.pix.length - 1;
+    const exc = ultimo && a.falta < -0.009 ? r2(-a.falta) : 0;
+    const f = Object.assign({ id: _gerarId('FIN') }, comum, {
+      descricao: 'PIX ' + fd(p.e.data), ordemParcela: i + 1,
+      vencimento: p.e.data, valorOriginal: r2(p.valor - exc), valorNum: p.valor, valorPago: p.valor, valor: fmt(p.valor),
+      status: 'pago', dataPagamento: p.e.data, formaPagamento: /PIX/i.test(p.e.lancamento || 'PIX') ? 'pix' : 'transferencia',
+      temComprovante: false, comprovanteTipo: '', comprovanteNome: 'Extrato bancário ' + fd(p.e.data),
+      extratoId: p.e.id, extratoParciais: [p.e.id], _ajustes: [],
+      excedente: exc ? { valor: exc, status: 'pendente', registradoPor: c.organizadoPeloExtrato.por, registradoEm: c.organizadoPeloExtrato.em } : null,
+    });
+    novas.push(f);
+    // O PIX passa a apontar só para a parcela dele.
+    const e = p.e;
+    if (e.distribuicao && Object.keys(e.distribuicao).some(k => !ids[k])) {
+      Object.keys(e.distribuicao).forEach(k => { if (ids[k]) delete e.distribuicao[k]; });
+      e.distribuicao[f.id] = p.valor;
+      e.parcelaId = Object.keys(e.distribuicao)[0];
+    } else {
+      e.distribuicao = null; e.modo = ''; e.parcelaId = f.id;
+    }
+  });
+  if (a.falta > 0.009) {
+    const pend = a.parcelas.filter(f => f.status !== 'pago').sort((x, y) => (y.vencimento || '').localeCompare(x.vencimento || ''))[0];
+    let venc = pend && pend.vencimento;
+    if (!venc && c.data) { const d = new Date(c.data + 'T12:00:00'); d.setDate(d.getDate() - 7); venc = d.toISOString().slice(0, 10); }
+    novas.push(Object.assign({ id: _gerarId('FIN') }, comum, {
+      descricao: 'Restante', ordemParcela: novas.length + 1, vencimento: venc || '',
+      valorNum: a.falta, valor: fmt(a.falta), status: 'pendente',
+    }));
+  }
+  D.financeiro.splice(Math.max(0, pos), 0, ...novas);
+}
+
+function finDesfazerOrganizacao(contratoId) {
+  const c = (D.contratos || []).find(x => x.id === contratoId);
+  const o = c && c.organizadoPeloExtrato;
+  if (!o) return;
+  sisDialogo('Voltar as parcelas de ' + (c.nomeEvento || c.nome) + ' como estavam antes de organizar pelo extrato (' + o.anteriores.length + ' parcelas)?', () => {
+    const atuais = _planoParcelasDoContrato(c).filter(f => !f.isRecebidoAMais);
+    if (atuais.some(f => f.descricao === 'Restante' && (f.status === 'pago' || (f.extratoParciais || []).length || f.aprovacaoPendente))) {
+      alert2('O "Restante" já recebeu pagamento depois da organização — desfaça esse pagamento antes.', 'error');
+      return;
+    }
+    const ids = {};
+    atuais.forEach(f => { ids[f.id] = true; });
+    const pos = D.financeiro.findIndex(f => ids[f.id]);
+    D.financeiro = D.financeiro.filter(f => !ids[f.id]);
+    D.financeiro.splice(Math.max(0, pos), 0, ...o.anteriores);
+    o.pix.forEach(s => {
+      const e = (D.extratoBancario || []).find(x => x.id === s.id);
+      if (e) { e.parcelaId = s.parcelaId; e.modo = s.modo; e.distribuicao = s.distribuicao; }
+    });
+    delete c.organizadoPeloExtrato;
+    sv('financeiro'); sv('extratoBancario'); sv('contratos');
+    alert2('Parcelas voltaram a ser como antes.');
+    _finRefresh();
+  }, { ok: 'Desfazer' });
 }
 
 // Desfaz a junção: tira a parcela única e devolve as originais (pendentes).
@@ -1282,16 +1417,21 @@ function _finListaDetalhada(parcelas, hoje) {
     `</tr>`;
   }).join('');
   // Parcelas pagas com o mesmo PIX (Conciliação distribuiu): oferece juntar.
-  const pixVistos = {};
-  const avisoJuntar = parcelas.filter(f => f.extratoId && !pixVistos[f.extratoId] && (pixVistos[f.extratoId] = true))
-    .map(f => {
-      const partes = typeof _finParcelasJuntaveis === 'function' ? _finParcelasJuntaveis(f.extratoId) : [];
-      if (!partes.length || !partes.every(p => parcelas.indexOf(p) !== -1)) return '';
-      const total = partes.reduce((s, p) => s + (p.valorPago != null ? Number(p.valorPago) : Number(p.valorNum) || 0), 0);
-      return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text2)">` +
-        `${partes.length} parcelas foram pagas com um PIX só (${fR(total)} em ${fd(f.dataPagamento)}).` +
-        btn('Juntar em 1 pagamento', `finJuntarPagamentoUnico('${f.extratoId}')`, 'background:var(--blue);color:#fff') + `</div>`;
-    }).join('');
+  // Parcelas x PIX de verdade (Organizar pelo extrato, 12-07).
+  let avisoJuntar = '';
+  const cOrg = parcelas.length && typeof _finContratoDaParcela === 'function' ? _finContratoDaParcela(parcelas.find(f => !f.isFechamento) || parcelas[0]) : null;
+  const faixa = (txt, botao) => `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text2)">${txt}${botao}</div>`;
+  if (cOrg && cOrg.organizadoPeloExtrato) {
+    avisoJuntar = faixa(`Parcelas organizadas pelo extrato em ${fd(String(cOrg.organizadoPeloExtrato.em).slice(0, 10))}: cada PIX do cliente é uma linha.`,
+      btn('Desfazer organização', `finDesfazerOrganizacao('${cOrg.id}')`));
+  } else if (cOrg) {
+    const a = _finOrganizarAnalise(cOrg);
+    if (a && !a.jaOk) {
+      avisoJuntar = faixa(`O cliente pagou em ${a.pix.length} PIX: ` + a.pix.map(p => `<b>${fd(p.e.data)} ${fR(p.valor)}</b>`).join(' · ') +
+        (a.falta > 0.009 ? ` · falta ${fR(a.falta)}` : a.falta < -0.009 ? ` · ${fR(-a.falta)} a mais` : ' · contrato quitado') + '.',
+        btn('Organizar pelo extrato', `finOrganizarPeloExtrato('${cOrg.id}')`, 'background:var(--blue);color:#fff'));
+    }
+  }
   return `<div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2);margin-top:2px">
     ${avisoJuntar}
     <table style="width:100%;border-collapse:collapse">

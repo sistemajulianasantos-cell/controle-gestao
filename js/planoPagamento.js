@@ -85,6 +85,7 @@ function planoGerar(valor, cfg, dataEvento) {
 // Rótulo curto do plano de um contrato ("20/80", "Parcelado 1+7"…).
 function planoRotulo(c, nParcelas) {
   var p = c && c.planoPagamento;
+  if (c && c.organizadoPeloExtrato) return 'conforme o extrato';
   // Um PIX só quitou as parcelas e elas foram juntadas (Pagamento único, 12-07).
   if (c && _planoParcelasDoContrato(c).some(function(f) { return f.juntadas; })) return 'pago de uma vez';
   if (p && p.tipo) {
