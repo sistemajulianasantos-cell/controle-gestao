@@ -2000,7 +2000,28 @@ async function confirmarPagamento() {
   sv('financeiro');
   closeM('mpagamento');
   _finRefresh();
+  // Pagou o contrato inteiro numa parcela (pedido 12-07): o excedente é igual
+  // ao que falta nas outras parcelas. Não abate sozinho — pergunta ao admin
+  // na hora; se ele cancelar, fica sinalizado como sempre.
+  const outras = _finOutrasPendentesDoContrato(f);
+  const somaOutras = Math.round(outras.reduce((s, o) => s + (Number(o.valorNum) || 0), 0) * 100) / 100;
+  if (_finSouAdmin() && f.excedente && f.excedente.status === 'pendente' && outras.length && Math.abs(somaOutras - f.excedente.valor) <= 0.01) {
+    sisDialogo(`Pagamento registrado. O valor pago (${fR(valorPago)}) cobre também o que falta no contrato:\n\n` +
+      outras.map(o => `• ${o.descricao || 'Parcela'} — ${fR(o.valorNum)}`).join('\n') +
+      `\n\nFoi pagamento integral? Quitar essas parcelas com o valor a mais?` + avisoComprovante,
+      () => _finExcedenteAbaterConfirmado(f), { ok: 'Sim, quitar as parcelas' });
+    return;
+  }
   alert2(r.msg + avisoComprovante, (avisoComprovante || r.ehErro) ? 'error' : 'success');
+}
+
+// Parcelas pendentes do mesmo contrato que o "Abater" usaria (mesmo critério
+// de _aplicarAjusteContrato: sem Fechamento, sem aprovação pendente).
+function _finOutrasPendentesDoContrato(f) {
+  const norm = s => (s || '').toLowerCase().trim().replace(/\s+/g, ' ');
+  return (D.financeiro || []).filter(o => o.id !== f.id && o.status === 'pendente' && !o.aprovacaoPendente && !o.isFechamento &&
+    ((f.contratoId && o.contratoId && o.contratoId === f.contratoId) ||
+     (norm(o.contrato || o.evento) === norm(f.contrato || f.evento) && (o.data || '') === (f.data || ''))));
 }
 
 // Registra o pagamento numa parcela (usado pelo modal "Registrar pagamento" e
