@@ -1552,7 +1552,9 @@ function _finSituacaoClara(c, g) {
   const pendentes = parcelas.filter(p => p.status !== 'pago');
   if (!(valor > 0)) return '';
   // Quitado não leva frase (pedido 12-07) — só o que pede atenção.
-  let txt = falta > 0.009 ? 'Falta receber ' + fR(falta) + (recebido > 0 ? ' (recebeu ' + fR(recebido) + ' de ' + fR(valor) + ')' : ' de ' + fR(valor)) : '';
+  // Sem "Falta receber R$..." (pedido 12-07: tela limpa) — o Pendente ao
+  // lado já mostra quanto falta.
+  let txt = '';
   const btnCss = 'font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)';
   const acoes = [];
   const a = c && typeof _finOrganizarAnalise === 'function' && !c.organizadoPeloExtrato ? _finOrganizarAnalise(c) : null;
