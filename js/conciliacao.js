@@ -823,14 +823,23 @@ function _concVincularManual(parcelaId) {
 var _concDistrib = null; // { entradaId, contratoId, abertas: [ids] }
 
 function _concParcelasAbertas(c) {
+  // Fechamento em aberto do contrato também entra (pedido 12-07): o plano de
+  // pagamento não inclui o Fechamento, e um PIX com o valor dele ia inteiro
+  // pra "A mais".
+  var aberta = function(f) { return f.status !== 'pago' && !f.aprovacaoPendente && !f.isRecebidoAMais && _concRestante(f) > 0.009; };
+  var fechamentos = (D.financeiro || []).filter(function(f) {
+    if (!f || !f.isFechamento || !aberta(f)) return false;
+    if (typeof _finContratoDaParcela === 'function') return _finContratoDaParcela(f) === c;
+    return !!f.contratoId && f.contratoId === c.id;
+  });
   // Contrato sem parcela (ou só parcelas zeradas): o aberto é o valor integral
   // — antes a distribuição não via nada e mandava o PIX inteiro pra "A mais".
   if (typeof _finContratosSemParcelas === 'function' && _finContratosSemParcelas().some(function(x) { return x.id === c.id; })) {
     var v = _finValorDoContrato(c);
-    return [{ id: '__integral__', virtual: true, descricao: 'Valor integral do contrato', valorNum: v, vencimento: _finVencIntegral(c), status: 'pendente' }];
+    return [{ id: '__integral__', virtual: true, descricao: 'Valor integral do contrato', valorNum: v, vencimento: _finVencIntegral(c), status: 'pendente' }].concat(fechamentos);
   }
   return (typeof _planoParcelasDoContrato === 'function' ? _planoParcelasDoContrato(c) : [])
-    .filter(function(f) { return f.status !== 'pago' && !f.aprovacaoPendente && !f.isRecebidoAMais && _concRestante(f) > 0.009; });
+    .filter(aberta).concat(fechamentos);
 }
 
 // Cria de verdade a parcela "Valor integral" (no lugar das zeradas) quando a
@@ -910,6 +919,16 @@ function _concDistribAuto() {
   if (!_concDistrib) return;
   var e = _concLista().find(function(x) { return x.id === _concDistrib.entradaId; });
   var resto = e ? e.valor : 0;
+  // PIX com o valor exato de uma parcela (ex.: o Fechamento) vai inteiro nela.
+  var exata = _concDistrib.objs.findIndex(function(f) { return f && Math.abs(_concRestante(f) - resto) <= 0.01; });
+  if (exata !== -1) {
+    _concDistrib.abertas.forEach(function(id, i) {
+      var el = document.getElementById('mconc-dist-' + i);
+      if (el) el.value = i === exata ? _concRestante(_concDistrib.objs[i]).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '';
+    });
+    _concDistribAtualizar();
+    return;
+  }
   _concDistrib.abertas.forEach(function(id, i) {
     var f = _concDistrib.objs[i];
     var v = Math.round(Math.min(resto, f ? _concRestante(f) : 0) * 100) / 100;
