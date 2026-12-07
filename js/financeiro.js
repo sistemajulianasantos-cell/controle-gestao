@@ -1528,10 +1528,11 @@ function _finBotoesRecebido(pendentes) {
   const lista = pendentes.filter(p => !p.aprovacaoPendente && Number(p.valorNum) > 0)
     .sort((a, b) => (_finVencimentoEfetivo(a) || '9999').localeCompare(_finVencimentoEfetivo(b) || '9999'));
   if (!lista.length) return '';
-  const mostrar = lista.slice(0, 2);
-  return '<div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:5px">' +
-    mostrar.map(p => `<button class="btn-sm btn-green" onclick="event.stopPropagation();abrirModalPagamento('${p.id}')" style="font-size:9px;padding:1px 7px" title="Registrar o pagamento desta parcela e anexar o comprovante">Recebido: ${_finRotuloParcela(p).replace(/</g, '&lt;')} ${fR(p.valorNum)}</button>`).join('') +
-    (lista.length > mostrar.length ? `<span style="font-size:9px;color:var(--text3);align-self:center">+${lista.length - mostrar.length} na lista</span>` : '') +
+  // Um botão só, neutro, com verbo de ação: "Recebido: ..." em verde ao lado
+  // do pendente vermelho parecia que já estava pago (12-07).
+  const p = lista[0];
+  return '<div style="display:flex;justify-content:center;margin-top:5px">' +
+    `<button class="btn-sm" onclick="event.stopPropagation();abrirModalPagamento('${p.id}')" style="font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)" title="Registrar que o cliente pagou esta parcela e anexar o comprovante">Registrar pagamento · ${_finRotuloParcela(p).replace(/</g, '&lt;')} ${fR(p.valorNum)}</button>` +
   '</div>';
 }
 
