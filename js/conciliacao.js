@@ -430,6 +430,42 @@ function _concTextoParcela(f) {
     (f.status !== 'pago' && Number(f.recebidoParcial) ? ' · recebido ' + fR(f.recebidoParcial) + ', falta ' + fR(_concRestante(f)) : '');
 }
 
+// ─── PIX PARA UMA PARCELA (Contas a Receber, pedido 12-07) ──────────────────
+// No Contas a Receber, parcela pendente mostra o PIX do extrato que bate com
+// ela: 1º o que a Conciliação já sugere; senão, um PIX sem vínculo com o
+// MESMO valor que falta, até 120 dias do vencimento — só se for o único
+// (pagador com outro nome, ex.: Fechamento pago por um parente). Ela confirma.
+var _concSugMemo = null;
+function _concSugestoesMemo() {
+  if (!_concSugMemo) {
+    _concSugMemo = _concCalcularSugestoes();
+    setTimeout(function() { _concSugMemo = null; }, 0); // vale só para este desenho da tela
+  }
+  return _concSugMemo;
+}
+function concPixParaParcela(f) {
+  if (!f || f.status === 'pago' || f.aprovacaoPendente || f.isRecebidoAMais) return null;
+  var lista = _concLista();
+  if (!lista.length) return null;
+  var sug = _concSugestoesMemo();
+  var porSug = lista.find(function(e) { var s = sug[e.id]; return s && s.parcelaId === f.id; });
+  if (porSug) return { e: porSug, motivo: sug[porSug.id].motivo };
+  var restante = _concRestante(f);
+  if (!(restante > 0.009)) return null;
+  var ref = f.vencimento || f.data || '';
+  var iguais = lista.filter(function(e) {
+    if (e.ignorado || _concConciliada(e) || Math.abs(e.valor - restante) > 0.01) return false;
+    var s = sug[e.id];
+    if (s && s.parcelaId && s.valorIgual) return false; // já sugerido para outra parcela
+    return !ref || _concDiasEntre(e.data, ref) <= 120;
+  });
+  return iguais.length === 1 ? { e: iguais[0], motivo: 'mesmo valor (pagador com outro nome — confira)' } : null;
+}
+function concVincularPixParcela(entradaId, parcelaId) {
+  var e = _concLista().find(function(x) { return x.id === entradaId; });
+  _concVincular(e, _concParcela(parcelaId));
+}
+
 function concConfirmarSugestao(entradaId) {
   var e = _concLista().find(function(x) { return x.id === entradaId; });
   var s = _concCalcularSugestoes()[entradaId];
@@ -447,6 +483,9 @@ function _concVincular(e, f) {
     closeM('mconc-vincular');
     alert2(r.msg, r.aguardando ? 'error' : 'success');
     rConciliacao();
+    // Vinculado pelo Contas a Receber: redesenha lá também.
+    var pgFin = document.getElementById('page-financeiro');
+    if (pgFin && pgFin.classList.contains('active') && typeof _finRefresh === 'function') _finRefresh();
   };
   if (f.status === 'pago') {
     sisDialogo(cab + 'A parcela já está paga — só vai ser marcada como conferida no extrato.', function() { concluir('total'); }, { ok: 'Marcar como conferida' });

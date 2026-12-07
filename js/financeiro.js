@@ -1538,21 +1538,31 @@ function _finSituacaoClara(c, g) {
     .reduce((s, p) => s + (p.valorPago != null ? Number(p.valorPago) || 0 : Number(p.valorNum) || 0), 0) * 100) / 100;
   const falta = Math.round((valor - recebido) * 100) / 100;
   const pendentes = parcelas.filter(p => p.status !== 'pago');
-  let txt, cor;
   if (!(valor > 0)) return '';
-  if (Math.abs(falta) < 0.01) { txt = 'Quitado: recebeu ' + fR(recebido) + ' de ' + fR(valor); cor = 'var(--green)'; }
-  else if (falta < 0) { txt = 'Quitado, com ' + fR(-falta) + ' a mais (recebeu ' + fR(recebido) + ' de ' + fR(valor) + ')'; cor = 'var(--green)'; }
-  else { txt = 'Falta receber ' + fR(falta) + (recebido > 0 ? ' (recebeu ' + fR(recebido) + ' de ' + fR(valor) + ')' : ' de ' + fR(valor)); cor = 'var(--amber)'; }
+  // Quitado não leva frase (pedido 12-07) — só o que pede atenção.
+  let txt = falta > 0.009 ? 'Falta receber ' + fR(falta) + (recebido > 0 ? ' (recebeu ' + fR(recebido) + ' de ' + fR(valor) + ')' : ' de ' + fR(valor)) : '';
   const btnCss = 'font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)';
-  let acao = '';
+  const acoes = [];
   const a = c && typeof _finOrganizarAnalise === 'function' && !c.organizadoPeloExtrato ? _finOrganizarAnalise(c) : null;
   if (a && !a.jaOk) {
-    acao = `<button class="btn-sm" onclick="event.stopPropagation();finOrganizarPeloExtrato('${c.id}')" style="${btnCss}" title="As parcelas não batem com os PIX que o cliente fez: deixa uma linha por PIX">Organizar pelo extrato</button>`;
-    if (falta <= 0.009 && pendentes.length) txt += ' · a parcela pendente está sobrando';
-  } else if (falta > 0.009) {
-    acao = _finBotoesRecebido(pendentes);
+    acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();finOrganizarPeloExtrato('${c.id}')" style="${btnCss}" title="As parcelas não batem com os PIX que o cliente fez: deixa uma linha por PIX">Organizar pelo extrato</button>`);
+    if (falta <= 0.009 && pendentes.length) txt = 'Parcelas não batem com os pagamentos';
   }
-  return `<div style="text-align:center;margin-top:5px"><div style="font-size:11px;font-weight:700;color:${cor}">${txt}</div>${acao ? '<div style="margin-top:4px">' + acao + '</div>' : ''}</div>`;
+  // PIX da Conciliação que bate com uma parcela pendente (contrato ou fechamento).
+  const abertas = pendentes.concat(g.pFch && g.pFch.status !== 'pago' ? [g.pFch] : []);
+  let temPix = false;
+  if (!acoes.length && typeof concPixParaParcela === 'function') {
+    abertas.forEach(p => {
+      const m = concPixParaParcela(p);
+      if (!m) return;
+      temPix = true;
+      const quem = String(m.e.razao || m.e.lancamento || '').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concVincularPixParcela('${m.e.id}','${p.id}')" style="${btnCss};border-color:var(--blue)" title="${quem} · ${String(m.motivo || '').replace(/"/g, '&quot;')}">Vincular PIX ${fd(m.e.data)} ${fR(m.e.valor)} · ${(p.isFechamento ? 'Fechamento' : _finRotuloParcela(p)).replace(/</g, '&lt;')}</button>`);
+    });
+  }
+  if (!acoes.length && !temPix && falta > 0.009) acoes.push(_finBotoesRecebido(pendentes));
+  if (!txt && !acoes.length) return '';
+  return `<div style="text-align:center;margin-top:5px">${txt ? `<div style="font-size:11px;font-weight:700;color:var(--amber)">${txt}</div>` : ''}${acoes.length ? '<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">' + acoes.join('') + '</div>' : ''}</div>`;
 }
 
 // "Recebido" direto na linha do Sintético (12-07): com as parcelas
