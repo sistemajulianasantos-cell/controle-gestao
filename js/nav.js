@@ -38,6 +38,7 @@ var pageInfo={
   comparativo: ['Comparativo de Preços','Histórico de preços por produto e fornecedor'],
   'estoque-atual':['Estoque atual','Estoque ao vivo do Sistema Separação, por item do Cadastro de Insumos'],
   'compra-uso':['Comprado x Utilizado','Compra do mês x uso, por evento — base para a sugestão de compra e o estoque mínimo'],
+  'resultado-evento':['Resultado por Evento','Lucro ou prejuízo de cada evento: orçamento (previsto) x festa no Sistema Separação (real)'],
 };
 // pageRenders como função para evitar referência antecipada
 var pageRenders={};
@@ -72,6 +73,7 @@ function initPageRenders(){
     conciliacao:()=>rConciliacao(), // arrow: se conciliacao.js não carregar, só esta tela falha
     fechamentos:rFechamentos,
     'fechamento-mensal':initFechamentoMensal,
+    'resultado-evento':()=>rResultadoEvento(), // arrow: se resultadoEvento.js não carregar, só esta tela falha
     despesas:rDespesas,
     analise:rAnalise,
     equipe:rEquipe,

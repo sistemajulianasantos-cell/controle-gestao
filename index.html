@@ -311,6 +311,9 @@
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="2" width="14" height="12" rx="1"/><path d="M1 6h14M5 2v4M11 2v4"/><path d="M4 9h3M4 11.5h5"/></svg>
           Fechamento Mensal
         </div>
+        <div class="nav-item" data-page="resultado-evento" data-modulo="financeiro" onclick="go('resultado-evento')">
+          Resultado por Evento
+        </div>
       </div>
     </div>
 
@@ -1922,6 +1925,10 @@
     </div>
 
     <!-- ═══ FECHAMENTO MENSAL ═══ -->
+    <div id="page-resultado-evento" class="page">
+      <div id="re-body"></div>
+    </div>
+
     <div id="page-fechamento-mensal" class="page">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
@@ -2527,7 +2534,7 @@
 <script src="js/festas.js?v=20261012e"></script>
 <script src="js/relatorio.js?v=20260610z"></script>
 <script src="js/fornecedores.js?v=20261012e"></script>
-<script src="js/nav.js?v=20261126a"></script>
+<script src="js/nav.js?v=20261207a"></script>
 <script src="js/auth.js?v=20261124b"></script>
 <script src="js/contratos.js?v=20261117a"></script>
 <script src="js/agenda.js?v=20261012e"></script>
@@ -2544,7 +2551,8 @@
 <script src="js/medidas.js?v=20260929a"></script>
 <script src="js/fechamentoMensal.js?v=20261012e"></script>
 <script src="js/insumos.js?v=20261125c"></script>
-<script src="js/estoqueSeparacao.js?v=20261125a"></script>
+<script src="js/estoqueSeparacao.js?v=20261207a"></script>
+<script src="js/resultadoEvento.js?v=20261207a"></script>
 <script src="js/compraUso.js?v=20261126d"></script>
 <script src="js/estoqueAtual.js?v=20261126a"></script>
 <script src="js/listaCompras.js?v=20261126f"></script>
@@ -3336,7 +3344,7 @@ window._acessoTrocarSessao = async function(senha) {
 // não precisa logar de novo toda vez.
 import { initializeApp as _initAppSep }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore as _getFirestoreSep, collection as _collectionSep, getDocs as _getDocsSep, onSnapshot as _onSnapshotSep }
+import { getFirestore as _getFirestoreSep, collection as _collectionSep, getDocs as _getDocsSep, onSnapshot as _onSnapshotSep, query as _querySep, where as _whereSep }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth as _getAuthSep, signInWithEmailAndPassword as _signInSep, onAuthStateChanged as _onAuthStateChangedSep }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -3446,6 +3454,21 @@ window.buscarFichasTecnicasSeparacao = async function () {
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   } catch (e) {
     console.error("Erro ao ler fichas técnicas do Sistema Separação:", e);
+    return null;
+  }
+};
+
+// Só leitura — festas do Sistema Separação com data no período [ini, fim)
+// (Resultado por Evento: consumo, quebras e convidados do retorno).
+window.buscarFestasSeparacaoPeriodo = async function (ini, fim) {
+  if (!dbSeparacao || !authSeparacao || !authSeparacao.currentUser) return null;
+  try {
+    const q = _querySep(_collectionSep(dbSeparacao, "festas"),
+      _whereSep("data", ">=", ini), _whereSep("data", "<", fim));
+    const snap = await _getDocsSep(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) {
+    console.error("Erro ao ler festas do Sistema Separação:", e);
     return null;
   }
 };

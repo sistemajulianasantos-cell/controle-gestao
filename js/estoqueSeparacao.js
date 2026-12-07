@@ -78,6 +78,7 @@ async function confirmarLoginSeparacao() {
     _rEstoqueSeparacaoStatus();
     if (typeof rCadastroInsumos === 'function') rCadastroInsumos();
     if (typeof _cuIniciarEstoqueAoVivo === 'function') _cuIniciarEstoqueAoVivo(true); // tela Comprado x Utilizado
+    if (typeof reAtualizar === 'function' && document.getElementById('page-resultado-evento')?.classList.contains('active')) reAtualizar(); // tela Resultado por Evento
     alert2('Estoque do Sistema Separação conectado!');
   } catch (e) {
     var CODIGOS_CREDENCIAL_INVALIDA = ['auth/wrong-password','auth/user-not-found','auth/invalid-credential','auth/invalid-login-credentials'];
