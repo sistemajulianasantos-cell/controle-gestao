@@ -1573,25 +1573,10 @@ function _finSituacaoClara(c, g) {
       if (typeof concPixNaoEDoCliente === 'function') acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concPixNaoEDoCliente('${m.e.id}','${p.id}')" style="${btnCss}" title="Esse PIX não é deste cliente — para de sugerir aqui">Não é deste cliente</button>`);
     });
   }
-  if (!acoes.length && !temPix && falta > 0.009) acoes.push(_finBotoesRecebido(pendentes));
+  // Sem "Registrar pagamento" na linha (pedido 12-07: tela limpa) — o
+  // Recebido fica na lista aberta das parcelas.
   if (!txt && !acoes.length) return '';
   return `<div style="text-align:center;margin-top:5px">${txt ? `<div style="font-size:11px;font-weight:700;color:var(--amber)">${txt}</div>` : ''}${acoes.length ? '<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">' + acoes.join('') + '</div>' : ''}</div>`;
-}
-
-// "Recebido" direto na linha do Sintético (12-07): com as parcelas
-// compactadas o botão só aparecia abrindo a lista — ela anexava o print de
-// cada pagamento por aqui. Próximas 2 pendentes, pela ordem de vencimento;
-// abre o registro de pagamento de sempre (com comprovante).
-function _finBotoesRecebido(pendentes) {
-  const lista = pendentes.filter(p => !p.aprovacaoPendente && Number(p.valorNum) > 0)
-    .sort((a, b) => (_finVencimentoEfetivo(a) || '9999').localeCompare(_finVencimentoEfetivo(b) || '9999'));
-  if (!lista.length) return '';
-  // Um botão só, neutro, com verbo de ação: "Recebido: ..." em verde ao lado
-  // do pendente vermelho parecia que já estava pago (12-07).
-  const p = lista[0];
-  return '<div style="display:flex;justify-content:center;margin-top:5px">' +
-    `<button class="btn-sm" onclick="event.stopPropagation();abrirModalPagamento('${p.id}')" style="font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)" title="Registrar que o cliente pagou esta parcela e anexar o comprovante">Registrar pagamento · ${_finRotuloParcela(p).replace(/</g, '&lt;')} ${fR(p.valorNum)}</button>` +
-  '</div>';
 }
 
 // Chip compacto da parcela (Sintético): nome curto + valor, cor da situação.

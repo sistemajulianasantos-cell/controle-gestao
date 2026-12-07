@@ -478,12 +478,25 @@ function concPixParaParcela(f) {
 }
 // "Não é deste cliente" (pedido 12-07): o PIX deixa de ser sugerido para
 // qualquer parcela desse contrato. Fica gravado no próprio PIX (e.naoEDe).
-function _concChaveRecusa(f) {
-  var k = typeof _finChaveContrato === 'function' ? _finChaveContrato(f) : (f.contratoId || '');
-  return k || ('parcela|' + f.id);
+// Várias chaves para o mesmo cliente: a parcela do contrato e o Fechamento
+// nem sempre têm o mesmo código (Fechamento sem contratoId) — com uma chave
+// só, a recusa feita numa voltava a aparecer na outra (12-07).
+function _concChavesRecusa(f) {
+  var norm = function(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); };
+  var ks = [];
+  if (typeof _finChaveContrato === 'function') ks.push(_finChaveContrato(f));
+  var c = _concContratoDaParcela(f);
+  if (c && c.id) ks.push('ct|' + c.id + '|' + (c.data || ''));
+  var nome = norm((c && (c.nomeEvento || c.nome)) || f.evento || f.contrato);
+  var data = (c && c.data) || f.data || '';
+  if (nome) ks.push('nome|' + nome + '|' + data);
+  if (c && c.nome && norm(c.nome) !== nome) ks.push('nome|' + norm(c.nome) + '|' + data);
+  if (!ks.length) ks.push('parcela|' + f.id);
+  return ks.filter(function(k, i) { return k && ks.indexOf(k) === i; });
 }
 function _concRecusado(e, f) {
-  return !!(e && f && e.naoEDe && e.naoEDe.indexOf(_concChaveRecusa(f)) !== -1);
+  if (!e || !f || !e.naoEDe || !e.naoEDe.length) return false;
+  return _concChavesRecusa(f).some(function(k) { return e.naoEDe.indexOf(k) !== -1; });
 }
 function concPixNaoEDoCliente(entradaId, parcelaId) {
   var e = _concLista().find(function(x) { return x.id === entradaId; });
@@ -492,7 +505,7 @@ function concPixNaoEDoCliente(entradaId, parcelaId) {
   var cliente = f.evento || f.contrato || 'este cliente';
   sisDialogo('O PIX de ' + fR(e.valor) + ' (' + (e.razao || e.lancamento) + ', ' + fd(e.data) + ') não é de ' + cliente + '?\n\n' +
     'Ele deixa de ser sugerido para esse cliente. Continua livre na Conciliação para ligar ao cliente certo.', function() {
-    e.naoEDe = (e.naoEDe || []).concat(_concChaveRecusa(f));
+    e.naoEDe = (e.naoEDe || []).concat(_concChavesRecusa(f).filter(function(k) { return (e.naoEDe || []).indexOf(k) === -1; }));
     e.naoEDeNomes = (e.naoEDeNomes || []).concat(cliente);
     _concSugMemo = null;
     sv('extratoBancario');
