@@ -172,7 +172,16 @@ function imprimirRelatorio(){
     <div class="print-info">${infos.map(i=>`<span>${i}</span>`).join('')}</div>
     <table><thead><tr><th>Produto</th><th>Categoria</th><th>Inicial (Mar)</th><th>+ Entradas</th><th>- Quebras</th><th>Esperado</th><th>Contado (Abr)</th><th>Diferença</th></tr></thead>
     <tbody>${linhas.map(r=>`<tr><td><strong>${r.nome}</strong></td><td>${r.cat}</td><td>${r.inicial}</td><td>${r.entradas}</td><td>${r.quebras}</td><td><strong>${r.esperado}</strong></td><td><strong>${r.contado}</strong></td><td class="${r.diffClass}"><strong>${r.diff}</strong></td></tr>`).join('')}</tbody></table>`;
-  document.getElementById('print-area').innerHTML=html;window.print();
+  // Janela própria para sair no papel timbrado (pedido 12-07).
+  const w=window.open('','_blank');
+  if(!w){document.getElementById('print-area').innerHTML=html;window.print();return;}
+  w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório de Conciliação</title><style>'+
+    '@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#000;margin:0}'+
+    'table{width:100%;border-collapse:collapse;font-size:10px}th{background:#f0f0f0;border:1px solid #ccc;padding:5px 8px;text-align:left}td{border:1px solid #ddd;padding:4px 8px}'+
+    '.print-title{font-size:15px;font-weight:700;margin-bottom:3px}.print-sub{font-size:10px;color:#555;margin-bottom:4px}.print-info{font-size:9px;color:#777;margin-bottom:12px}.print-info span{margin-right:12px}'+
+    '</style></head><body>'+html+'<script>window.onload=function(){window.print()}<\/script></body></html>');
+  w.document.close();
+  if(typeof timbrarJanela==='function')timbrarJanela(w);
 }
 
 // ─── TEMPLATE DO CONTRATO (MODELO_CONTRATO.docx em Base64) ───────────────────

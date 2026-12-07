@@ -551,7 +551,7 @@ function lcImprimir() {
     '.total td{font-weight:bold;border-top:1.5px solid #333;border-bottom:none}' +
     '.rodape{margin-top:12px;font-size:10px;color:#777;line-height:1.5}' +
     '</style></head><body>' +
-    '<div class="topo"><img src="' + logo + '" alt=""><div><h1>' + _cuEsc(titulo) + '</h1>' +
+    '<div class="topo"><div><h1>' + _cuEsc(titulo) + '</h1>' +
       '<div class="sub">' + _cuEsc(nomeMes) + ' · ' + u.folhas.length + ' festa' + (u.folhas.length === 1 ? '' : 's') +
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
     '<table><thead><tr><th></th><th>Item</th><th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
@@ -560,4 +560,5 @@ function lcImprimir() {
     '</tbody></table>' + blocoProd +
     '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }

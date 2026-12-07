@@ -831,6 +831,7 @@ function imprimirFolhaEvento() {
   <script>window.onload=function(){window.print()};<\/script>
   </body></html>`);
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }
 
 // campo = 'extra' ou 'desconto'. O Total não é editável direto — sempre
@@ -2312,6 +2313,7 @@ function imprimirPagamentosEquipe() {
   <script>window.onload=function(){window.print()};<\/script>
   </body></html>`);
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

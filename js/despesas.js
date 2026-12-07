@@ -1368,4 +1368,5 @@ function imprimirDespesas() {
   <script>window.onload=function(){window.print()};<\/script>
   </body></html>`);
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }

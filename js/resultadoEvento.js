@@ -649,7 +649,7 @@ function reGerarPdf(contratoId) {
     '.rodape{margin-top:14px;font-size:9px;color:#777;line-height:1.5}' +
     'tr{page-break-inside:avoid}' +
     '</style></head><body>' +
-    '<div class="topo"><img src="' + logo + '" alt=""><div><h1>Resultado do evento</h1><div class="sub">' + _reEsc(nomeEv) + ' · gerado em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
+    '<div class="topo"><div><h1>Resultado do evento</h1><div class="sub">' + _reEsc(nomeEv) + ' · gerado em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
     '<div class="info">' + info + '</div>' +
     '<div class="resumo">' + resumo + '</div>' +
     (x.avisos.length ? '<div class="avisos">' + x.avisos.map(_reEsc).join('<br>') + '</div>' : '') +
@@ -659,4 +659,5 @@ function reGerarPdf(contratoId) {
       'Custo real inclui quebras. Preços: os do orçamento; item fora dele, o do Cadastro de Insumos.</div>' +
     '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }

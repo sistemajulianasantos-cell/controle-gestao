@@ -69,6 +69,7 @@ function _finRelParcela(p, hoje) {
   var v = _finVencimentoEfetivo(p);
   var atrasado = p.status !== 'pago' && v && v < hoje;
   return {
+    origem: p.isFechamento ? 'fch' : 'ct',
     p: p, situacao: p.status === 'pago' ? 'Recebido' : s === 'Aguardando aprovação' ? 'Aguardando aprovação' : atrasado ? 'Atrasado' : 'Pendente',
     previsto: p.isRecebidoAMais ? 0 : (p.valorOriginal !== undefined ? Number(p.valorOriginal) || 0 : Number(p.valorNum) || 0),
     recebido: _finRelR2(recebido),
@@ -92,25 +93,27 @@ function _finRelDados(incluirFch) {
     var valor = _finValorDoContrato(c);
     var venc = _finVencIntegral(c);
     var atras = venc && venc < hoje;
-    var linha = { situacao: atras ? 'Atrasado' : 'Pendente', previsto: valor, recebido: 0, pendente: atras ? 0 : valor, atrasado: atras ? valor : 0, venc: venc,
+    var linha = { origem: 'ct', situacao: atras ? 'Atrasado' : 'Pendente', previsto: valor, recebido: 0, pendente: atras ? 0 : valor, atrasado: atras ? valor : 0, venc: venc,
       p: { descricao: 'Valor integral do contrato (sem parcelas)' } };
-    eventos.push({ data: c.data || '', nome: c.nomeEvento || c.nome || '—', vendido: valor, parcelas: [linha] });
+    eventos.push({ data: c.data || '', nome: c.nomeEvento || c.nome || '—', vendido: valor, vendidoCt: valor, vendidoFch: 0, parcelas: [linha] });
   });
   Object.keys(grupos).forEach(function(k) {
     var g = grupos[k];
     var c = _finContratoDoGrupo(g);
     if (c && semParc[c.id]) return;
     var valorContrato = c ? _finValorDoContrato(c) : 0;
-    var vendido = valorContrato || g.parcelas.reduce(function(s, p) { return s + _finValorNoContrato(p); }, 0);
+    var vendidoCt = valorContrato || g.parcelas.reduce(function(s, p) { return s + _finValorNoContrato(p); }, 0);
+    var vendidoFch = 0;
     var lista = g.parcelas.slice();
     if (incluirFch && g.pFch) {
       var rec = _finFechamentoDoGrupo(g);
-      vendido += (rec && rec.totalExtras) || Number(g.pFch.valorNum) || 0;
+      vendidoFch = (rec && rec.totalExtras) || Number(g.pFch.valorNum) || 0;
       lista.push(g.pFch);
     }
     var linhas = lista.map(function(p) { return _finRelParcela(p, hoje); }).filter(Boolean)
       .sort(function(a, b) { return (a.venc || '9999').localeCompare(b.venc || '9999'); });
-    eventos.push({ data: g.data || '', nome: (c && (c.nomeEvento || c.nome)) || g.nome || '—', vendido: _finRelR2(vendido), parcelas: linhas });
+    eventos.push({ data: g.data || '', nome: (c && (c.nomeEvento || c.nome)) || g.nome || '—', vendido: _finRelR2(vendidoCt + vendidoFch),
+      vendidoCt: _finRelR2(vendidoCt), vendidoFch: _finRelR2(vendidoFch), parcelas: linhas });
   });
   eventos.forEach(function(ev) {
     ev.recebido = _finRelR2(ev.parcelas.reduce(function(s, l) { return s + l.recebido; }, 0));
@@ -144,6 +147,7 @@ function finRelatorioGerar() {
   w.document.open();
   w.document.write(_finRelHTML(eventos, dados, cfg));
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }
 
 function _finRelHTML(eventos, dados, cfg) {
@@ -159,15 +163,59 @@ function _finRelHTML(eventos, dados, cfg) {
   var soma = function(ls, k) { return _finRelR2(ls.reduce(function(s, l) { return s + l[k]; }, 0)); };
   var corpo = '';
   if (cfg.nivel === 'evento') {
-    corpo = '<table><thead><tr><th>Data</th><th>Evento</th>' + cols.map(function(c) { return '<th class="n">' + rot[c] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    // Contrato e Fechamento em colunas separadas (pedido 12-07): mostra de
+    // onde vem o valor em aberto. Embaixo do nome, as parcelas em aberto.
+    var sit = cfg.situacao;
+    var colsG = sit === 'tudo' ? ['vendido', 'recebido', 'aberto'] : sit === 'aberto' ? ['aberto'] : [sit];
+    var rotG = { vendido: 'Valor', recebido: 'Recebido', aberto: 'A receber', pendente: 'Pendente', atrasado: 'Atrasado' };
+    var grupos = [['ct', 'Contrato']].concat(cfg.fechamento ? [['fch', 'Fechamento']] : []);
+    var totCol = sit === 'tudo' || sit === 'aberto' ? 'aberto' : sit;
+    var T = {};
+    var val = function(ev, origem, k) {
+      var ls = ev.filtradas.filter(function(l) { return !origem || l.origem === origem; });
+      if (k === 'vendido') return origem === 'fch' ? ev.vendidoFch : origem === 'ct' ? ev.vendidoCt : ev.vendido;
+      if (k === 'aberto') return _finRelR2(soma(ls, 'pendente') + soma(ls, 'atrasado'));
+      return soma(ls, k);
+    };
+    // Célula "A receber": vermelho se tem atrasado; se só parte está atrasada, mostra quanto.
+    var cel = function(ev, origem, k) {
+      var v = val(ev, origem, k);
+      var chave = (origem || 'tot') + '|' + k;
+      T[chave] = (T[chave] || 0) + v;
+      if (k !== 'aberto') return '<td class="n ' + k + '">' + R(v) + '</td>';
+      var at = val(ev, origem, 'atrasado');
+      T[chave + '|at'] = (T[chave + '|at'] || 0) + at;
+      return '<td class="n ' + (at > 0.009 ? 'atrasado' : 'pendente') + '">' + R(v) +
+        (at > 0.009 && Math.abs(at - v) > 0.009 ? '<div class="mini">atrasado ' + fR(at) + '</div>' : at > 0.009 ? '<div class="mini">atrasado</div>' : '') + '</td>';
+    };
+    var celTot = function(origem, k) {
+      var chave = (origem || 'tot') + '|' + k;
+      var v = _finRelR2(T[chave] || 0), at = _finRelR2(T[chave + '|at'] || 0);
+      return '<td class="n">' + R(v) + (k === 'aberto' && at > 0.009 ? '<div class="mini atrasado">atrasado ' + fR(at) + '</div>' : '') + '</td>';
+    };
+    var abertas = function(ev) {
+      if (sit === 'recebido') return '';
+      var ls = ev.filtradas.filter(function(l) { return l.pendente + l.atrasado > 0.009; });
+      if (!ls.length) return '';
+      return '<div class="mini">' + ls.map(function(l) {
+        var nome = l.p.isFechamento ? 'Fechamento' : (l.p.descricao || 'Parcela');
+        return _finRelEsc(nome) + ' ' + fR(l.pendente + l.atrasado) + (l.venc ? ' · venc. ' + fd(l.venc) : '') + (l.atrasado > 0.009 ? ' <span class="atrasado">atrasado</span>' : '');
+      }).join('<br>') + '</div>';
+    };
+    corpo = '<table class="grade"><thead>' +
+      '<tr><th rowspan="2">Data</th><th rowspan="2">Evento</th>' +
+        grupos.map(function(g) { return '<th class="g" colspan="' + colsG.length + '">' + g[1] + '</th>'; }).join('') +
+        '<th class="g">Total</th></tr>' +
+      '<tr>' + grupos.map(function() { return colsG.map(function(k) { return '<th class="n">' + rotG[k] + '</th>'; }).join(''); }).join('') +
+        '<th class="n">' + rotG[totCol] + '</th></tr></thead><tbody>' +
       eventos.map(function(ev) {
-        var v = { vendido: ev.vendido, recebido: soma(ev.filtradas, 'recebido'), pendente: soma(ev.filtradas, 'pendente'), atrasado: soma(ev.filtradas, 'atrasado') };
-        Object.keys(tot).forEach(function(k) { tot[k] += v[k]; });
-        return '<tr><td class="d">' + (fd(ev.data) || '—') + '</td><td>' + _finRelEsc(ev.nome) + '</td>' +
-          cols.map(function(c) { return '<td class="n ' + c + '">' + R(v[c]) + '</td>'; }).join('') + '</tr>';
+        return '<tr><td class="d">' + (fd(ev.data) || '—') + '</td><td>' + _finRelEsc(ev.nome) + abertas(ev) + '</td>' +
+          grupos.map(function(g) { return colsG.map(function(k) { return cel(ev, g[0], k); }).join(''); }).join('') +
+          cel(ev, '', totCol) + '</tr>';
       }).join('') +
       '</tbody><tfoot><tr><td></td><td>Total (' + eventos.length + ' evento' + (eventos.length === 1 ? '' : 's') + ')</td>' +
-      cols.map(function(c) { return '<td class="n">' + R(_finRelR2(tot[c])) + '</td>'; }).join('') + '</tr></tfoot></table>';
+        grupos.map(function(g) { return colsG.map(function(k) { return celTot(g[0], k); }).join(''); }).join('') +
+        celTot('', totCol) + '</tr></tfoot></table>';
   } else {
     var colsP = cols.filter(function(c) { return c !== 'vendido'; });
     corpo = eventos.map(function(ev) {
@@ -204,13 +252,17 @@ function _finRelHTML(eventos, dados, cfg) {
     '.s.recebido{color:#2e7d32}.s.atrasado{color:#c62828}.s.pendente,.s.aguardando{color:#a66a00}' +
     '.ev{margin-bottom:12px;page-break-inside:avoid}.evh{display:flex;justify-content:space-between;background:#f2f0ea;padding:5px 6px;font-size:12px}' +
     '.vazio{color:#888;padding:6px}.barra{margin-bottom:14px}.barra button{font-size:13px;padding:6px 14px;cursor:pointer}' +
-    '@media print{.barra{display:none}body{margin:10mm}}' +
+    '.mini{font-size:10px;color:#666;font-weight:400;margin-top:2px;line-height:1.4}.mini .atrasado,.mini.atrasado{color:#c62828}' +
+    'table.grade th.g{text-align:center;border-bottom:1px solid #bbb;color:#2b3b2a;font-size:11px}' +
+    'table.grade th.g+th.g,table.grade tr td:nth-child(n+3){border-left:1px solid #eee}' +
+    'tr{page-break-inside:avoid}' +
+    '@page{size:A4;margin:10mm}@media print{.barra{display:none}body{margin:0}}' +
     '</style></head><body>' +
     '<div class="barra"><button onclick="window.print()">Imprimir</button></div>' +
-    '<h1>Romero Coquetéis · Relatório de receitas</h1>' +
+    '<h1>Relatório de receitas</h1>' +
     '<div class="sub">Eventos: ' + periodo + ' · ' + nomes[cfg.situacao] + (cfg.fechamento ? ' · com Fechamento' : ' · sem Fechamento') +
       (busca ? ' · busca "' + _finRelEsc(busca) + '"' : '') + ' · gerado em ' + agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>' +
     corpo +
-    '<script>setTimeout(function(){window.print()},300)<\/script>' +
+    '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>' +
     '</body></html>';
 }

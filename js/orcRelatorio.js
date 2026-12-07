@@ -308,6 +308,7 @@ function orcRelatorioImprimir() {
   w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + _relEsc(titulo) + '</title><style>' + vars + '</style></head><body>' +
     _relMontarHtml(orc) + '</body></html>');
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
   w.focus();
   setTimeout(function() { w.print(); }, 300);
 }

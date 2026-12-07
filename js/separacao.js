@@ -1593,6 +1593,7 @@ function imprimirSeparacao(id) {
     '<div style="font-size:9px;color:#999;margin-top:6px">Impresso em: ' + new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR') + '</div>' +
     '<script>window.onload=function(){window.print()};<\/script></body></html>');
   w.document.close();
+  if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }
 
 function excluirSeparacao(id) {
