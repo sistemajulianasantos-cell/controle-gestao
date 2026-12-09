@@ -1058,6 +1058,7 @@ function _finBateBusca(f) {
 
 // ── Vista Analítica ───────────────────────────────────────────────────────────
 function rFinanceiro() {
+  _finAbsorverExcedentesTodos();
   rKpiFaturamento();
   _finAtualizarKpis();
   const fin = D.financeiro || [];
@@ -1291,6 +1292,7 @@ function _finAgruparEventos(fin) {
 
 // ── Vista Sintética ───────────────────────────────────────────────────────────
 function rFinanceiroSintetico() {
+  _finAbsorverExcedentesTodos();
   const fin  = D.financeiro || [];
   const hoje = new Date().toISOString().slice(0, 10);
 
@@ -2233,6 +2235,45 @@ function _finExcedenteManterConfirmado(f, motivo) {
 
 // Valor da parcela que conta contra o valor do contrato: o excedente ainda
 // não decidido, ou mantido como receita, não é "parcela do contrato".
+// Valor do contrato aumentou depois do pagamento (pedido 12-08, caso Aline
+// Maia: contrato 16.200 → 18.270, cliente pagou 18.270): o "pago a mais"
+// pendente que cabe dentro do valor atual do contrato não é excedente — é do
+// contrato. Passa para o previsto da parcela (até a diferença), sem mudar o
+// valor recebido. Fica registrado em f._excedenteNoContrato. Devolve true se mudou.
+function _finAbsorverExcedenteNoContrato(c) {
+  if (!c || c.status === 'cancelado' || typeof _planoParcelasDoContrato !== 'function') return false;
+  const valor = _finValorDoContrato(c);
+  if (!(valor > 0)) return false;
+  const r2 = v => Math.round(v * 100) / 100;
+  const parcelas = _planoParcelasDoContrato(c).filter(f => !f.isFechamento && !f.isRecebidoAMais);
+  let falta = r2(valor - parcelas.reduce((s, f) => s + _finValorNoContrato(f), 0));
+  if (falta <= 0.009) return false;
+  let mudou = false;
+  parcelas.filter(f => f.status === 'pago' && f.excedente && f.excedente.status === 'pendente' && Number(f.excedente.valor) > 0)
+    .sort((a, b) => (a.dataPagamento || '').localeCompare(b.dataPagamento || ''))
+    .forEach(f => {
+      if (falta <= 0.009) return;
+      const x = r2(Math.min(falta, Number(f.excedente.valor)));
+      const base = f.valorOriginal !== undefined ? Number(f.valorOriginal) || 0 : r2((Number(f.valorNum) || 0) - Number(f.excedente.valor));
+      f.valorOriginal = r2(base + x);
+      const resto = r2(Number(f.excedente.valor) - x);
+      f._excedenteNoContrato = (f._excedenteNoContrato || []).concat({ valor: x, em: new Date().toISOString(), contrato: valor });
+      f.excedente = resto > 0.009 ? Object.assign({}, f.excedente, { valor: resto }) : null;
+      falta = r2(falta - x);
+      mudou = true;
+    });
+  return mudou;
+}
+// Passa em todos os contratos (ao abrir o Financeiro e ao salvar contrato).
+var _finAbsorverFeito = 0;
+function _finAbsorverExcedentesTodos(forcar) {
+  if (!forcar && Date.now() - _finAbsorverFeito < 60000) return;
+  _finAbsorverFeito = Date.now();
+  let n = 0;
+  (D.contratos || []).forEach(c => { if (_finAbsorverExcedenteNoContrato(c)) n++; });
+  if (n) sv('financeiro');
+}
+
 function _finValorNoContrato(p) {
   if (!p) return 0;
   const exc = p.excedente && p.excedente.status !== 'abatido' ? (Number(p.excedente.valor) || 0) : 0;

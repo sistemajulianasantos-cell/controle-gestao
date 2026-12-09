@@ -1396,6 +1396,9 @@ function sincronizarContratoComAbas(c) {
       finAtualizado = true;
     }
   });
+  // Valor do contrato subiu e o cliente já tinha pago a diferença "a mais":
+  // esse valor passa a ser do contrato (pedido 12-08).
+  if (typeof _finAbsorverExcedenteNoContrato === 'function' && _finAbsorverExcedenteNoContrato(c)) finAtualizado = true;
   if (finAtualizado) sv('financeiro');
 
   // ── PRODUÇÃO ───────────────────────────────────────────────────────────────
