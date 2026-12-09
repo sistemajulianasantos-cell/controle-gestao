@@ -244,9 +244,16 @@ function rFichasFotos() {
       'Coquetel sem foto própria aparece lá com a foto do copo (aba <a href="#" onclick="setRegrasView(\'copos\');return false" style="color:var(--blue)">Copos</a>). ' +
       'Pra adicionar ou renomear um coquetel, use a aba <a href="#" onclick="setRegrasView(\'fichas\');return false" style="color:var(--blue)">Fichas</a>.' +
     '</div>';
+  if (lista.length) {
+    html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">' +
+      '<input type="search" id="fichas-fotos-busca" placeholder="Buscar coquetel..." value="' + _fichasFotosBusca.replace(/"/g, '&quot;') + '" oninput="fichasFotosFiltrar(this.value)" style="flex:1;max-width:360px">' +
+      '<span id="fichas-fotos-cont" style="font-size:11px;color:var(--text3)"></span>' +
+    '</div>' +
+    '<div id="fichas-fotos-nada" style="display:none;font-size:12px;color:var(--text3);padding:8px 0">Nenhum coquetel encontrado.</div>';
+  }
 
   html += lista.length ? ('<div style="display:grid;gap:8px">' + lista.map(function(f) {
-    return '<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;display:flex;align-items:center;gap:12px">' +
+    return '<div class="ficha-foto-linha" data-busca="' + _fichasFotosNorm(f.nome).replace(/"/g, '&quot;') + '" style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;display:flex;align-items:center;gap:12px">' +
       '<label style="position:relative;flex:0 0 auto;cursor:pointer" title="Clique pra enviar ou trocar a foto">' +
         '<img id="ficha-thumb-' + f.id + '" src="" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border2);background:var(--bg2);display:block">' +
         '<span id="ficha-thumb-empty-' + f.id + '" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:8px;color:var(--text3);text-align:center;line-height:1.15;pointer-events:none">sem<br>foto</span>' +
@@ -260,6 +267,7 @@ function rFichasFotos() {
 
   html += '</div></div>';
   cont.innerHTML = html;
+  fichasFotosFiltrar(_fichasFotosBusca);
 
   lista.forEach(function(f) {
     (typeof window.buscarFichaFoto === 'function' ? window.buscarFichaFoto(f.id) : Promise.resolve(null)).then(function(b64) {
@@ -269,6 +277,28 @@ function rFichasFotos() {
       if (vazio) vazio.style.display = b64 ? 'none' : 'flex';
     });
   });
+}
+
+// Busca da aba Fotos dos Coquetéis: só esconde/mostra as linhas já
+// desenhadas (não redesenha, pra não perder o foco nem recarregar as fotos).
+var _fichasFotosBusca = '';
+function _fichasFotosNorm(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+}
+function fichasFotosFiltrar(termo) {
+  _fichasFotosBusca = termo || '';
+  var t = _fichasFotosNorm(_fichasFotosBusca);
+  var linhas = document.querySelectorAll('#regras-view-fotos .ficha-foto-linha');
+  var vis = 0;
+  for (var i = 0; i < linhas.length; i++) {
+    var ok = !t || linhas[i].getAttribute('data-busca').indexOf(t) !== -1;
+    linhas[i].style.display = ok ? 'flex' : 'none';
+    if (ok) vis++;
+  }
+  var cont = document.getElementById('fichas-fotos-cont');
+  if (cont) cont.textContent = t ? (vis + ' de ' + linhas.length) : (linhas.length + ' coquetéis');
+  var nada = document.getElementById('fichas-fotos-nada');
+  if (nada) nada.style.display = (t && !vis) ? 'block' : 'none';
 }
 
 function fichaSelecionarFoto(inputEl, fichaId) {
