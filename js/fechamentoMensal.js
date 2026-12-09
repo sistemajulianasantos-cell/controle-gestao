@@ -184,7 +184,12 @@ function _fmTagStatus(pago) {
 
 // Seção "Receitas" hierárquica: Receita de Contratos + Receita de Fechamentos
 // (com sub-itens Quebras cobradas/Insumos/Serviços adicionais) + Total Receitas.
-function _fmSecReceitas(receitaContrato, recebidoContrato, pendenteContrato, clientesContrato, fechamentoTotal, fechamentoRecebido, fechamentoPendente, fechamentosDoMes, fechamentoPorTipo, receitaTotal) {
+function _fmSecReceitas(receitaContrato, recebidoContrato, pendenteContrato, clientesContrato, fechamentoTotal, fechamentoRecebido, fechamentoPendente, fechamentosDoMes, fechamentoPorTipo, receitaTotal, servicosDoMes) {
+  servicosDoMes = servicosDoMes || [];
+  var servicosTotal = servicosDoMes.reduce(function(s, e) { return s + (e.valor || 0); }, 0);
+  var itensServico = servicosDoMes.map(function(e) {
+    return { label: (e.servico.cliente || 'Sem nome') + ' — ' + _concServicoRotulo(e.servico), sub: 'PIX ' + fd(e.data) + (e.razao ? ' · ' + e.razao : ''), valor: e.valor || 0, tag: '<span class="tag tag-green">Recebido</span>' };
+  }).sort(function(a, b) { return b.valor - a.valor; });
   // Um item por cliente com o valor TOTAL do contrato (20%+80% somados) — ela
   // pediu explicitamente pra não quebrar em Sinal/Restante aqui, só nome e total.
   var itensContrato = Object.values(clientesContrato).filter(function(c) { return c.valor > 0.01; }).map(function(c) {
@@ -205,6 +210,7 @@ function _fmSecReceitas(receitaContrato, recebidoContrato, pendenteContrato, cli
     '<div style="padding:2px 16px">' +
       _fmLinhaExpansivel('Receita de Contratos', receitaContrato, 'recebido ' + fR(recebidoContrato) + ' · pendente ' + fR(pendenteContrato), itensContrato) +
       _fmLinhaExpansivel('Receita de Fechamentos', fechamentoTotal, 'recebido ' + fR(fechamentoRecebido) + ' · pendente ' + fR(fechamentoPendente), itensFechamento) +
+      (servicosDoMes.length ? _fmLinhaExpansivel('Pedidos / Degustações (fora do contrato)', servicosTotal, 'recebido pelo extrato, mês do PIX', itensServico) : '') +
       _fmLinhaResumo('Quebras (cobradas do cliente)', fechamentoPorTipo.quebras, '', true) +
       _fmLinhaResumo('Insumos', fechamentoPorTipo.produto, '', true) +
       _fmLinhaResumo('Serviços adicionais', fechamentoPorTipo.extra, '', true) +
@@ -231,8 +237,8 @@ function _fmSecDespesas(despesaPorCategoria, despesaItensPorCategoria, despesaTo
 
 // Analítico: soma de todos os clientes tem que bater com o Total Receitas do
 // Sintético — serve de conferência/auditoria (ela pediu isso explicitamente).
-function _fmSecTotalGeralClientes(clientesContrato, clientesFechamento, receitaTotal) {
-  var soma = Object.values(clientesContrato).reduce(function(s, c) { return s + c.valor; }, 0) +
+function _fmSecTotalGeralClientes(clientesContrato, clientesFechamento, receitaTotal, servicosTotal) {
+  var soma = (servicosTotal || 0) + Object.values(clientesContrato).reduce(function(s, c) { return s + c.valor; }, 0) +
     Object.values(clientesFechamento).reduce(function(s, c) { return s + c.valor; }, 0);
   var bate = Math.abs(soma - receitaTotal) < 0.01;
   return '<div class="sec" style="margin-bottom:14px">' +
@@ -332,7 +338,11 @@ function rFechamentoMensal() {
   var fechamentoPendente = fechamentoTotal - fechamentoRecebido;
 
   // ── Receita Total ──
-  var receitaTotal = receitaContrato + fechamentoTotal;
+  // ── Pedidos / Degustações (pedido 12-08): PIX do cliente ligado a um serviço
+  // fora do contrato (Conciliação, e.servico). Já é dinheiro recebido: mês do PIX.
+  var servicosDoMes = (D.extratoBancario || []).filter(function(e) { return e.servico && _fmDataNoMes(e.data, anoMes); });
+  var servicosTotal = servicosDoMes.reduce(function(s, e) { return s + (e.valor || 0); }, 0);
+  var receitaTotal = receitaContrato + fechamentoTotal + servicosTotal;
 
   // ── Inadimplência: só o que venceu DENTRO do mês selecionado, já passou da
   // data e ainda tem valor real em aberto (fechamento de R$0 não é inadimplência) ──
@@ -419,7 +429,7 @@ function rFechamentoMensal() {
       _fmCardResumo('Resultado do Mês', lucro, lucro >= 0 ? 'var(--green)' : 'var(--red)', 'Total Receitas − Total Despesas − Quebras (perda registrada)') +
       _fmCardResumo('Quebras (perda registrada)', totalQuebras, 'var(--amber)', 'prejuízo real, não cobrado do cliente — já descontado do Resultado acima') +
     '</div>' +
-    _fmSecReceitas(receitaContrato, recebidoContrato, pendenteContrato, clientesContrato, fechamentoTotal, fechamentoRecebido, fechamentoPendente, fechamentosDoMes, fechamentoPorTipo, receitaTotal) +
+    _fmSecReceitas(receitaContrato, recebidoContrato, pendenteContrato, clientesContrato, fechamentoTotal, fechamentoRecebido, fechamentoPendente, fechamentosDoMes, fechamentoPorTipo, receitaTotal, servicosDoMes) +
     _fmSecDespesas(despesaPorCategoria, despesaItensPorCategoria, despesaTotal);
 
   var html = htmlTopo + avisoSemData + htmlInadimplencia;
@@ -427,7 +437,7 @@ function rFechamentoMensal() {
   if (_fmViewMode === 'analitico') {
     html += _fmBlocoClientes('👤 Receita (Contrato) por Cliente', clientesContrato) +
       _fmBlocoClientes('🧾 Fechamento por Cliente', clientesFechamento) +
-      _fmSecTotalGeralClientes(clientesContrato, clientesFechamento, receitaTotal) +
+      _fmSecTotalGeralClientes(clientesContrato, clientesFechamento, receitaTotal, servicosTotal) +
       _fmBlocoBreakdown('📉 Quebras por Produto (perda registrada)', quebraPorProduto, 'var(--amber)');
   }
 

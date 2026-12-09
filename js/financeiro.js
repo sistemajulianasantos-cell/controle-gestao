@@ -303,14 +303,20 @@ function _finAtualizarKpis(filtroIni, filtroFim) {
     return { nome: 'Contrato', total, recebido, pendente, atrasado };
   })();
   const linhaFechamento = linhaCategoria('Fechamento', fechamentoRecs);
+  // Pedidos / Degustações (pedido 12-08): PIX ligado a serviço fora do
+  // contrato na Conciliação. Já recebido; recorte pela data do evento do
+  // cliente, como o resto da tela.
+  const servRecs = (D.extratoBancario || []).filter(e => e.servico && dentroDoFiltro(e.servico.dataEvento || e.data));
+  const servTotal = Math.round(servRecs.reduce((s, e) => s + (Number(e.valor) || 0), 0) * 100) / 100;
+  const linhaServico = { nome: 'Pedido / Degustação', total: servTotal, recebido: servTotal, pendente: 0, atrasado: 0 };
   const linhaGeral = {
     nome: 'Geral',
-    total:     linhaContrato.total     + linhaFechamento.total,
-    recebido:  linhaContrato.recebido  + linhaFechamento.recebido,
+    total:     linhaContrato.total     + linhaFechamento.total + servTotal,
+    recebido:  linhaContrato.recebido  + linhaFechamento.recebido + servTotal,
     pendente:  linhaContrato.pendente  + linhaFechamento.pendente,
     atrasado:  linhaContrato.atrasado  + linhaFechamento.atrasado,
   };
-  const linhas = [linhaContrato, linhaFechamento, linhaGeral];
+  const linhas = [linhaContrato, linhaFechamento].concat(servRecs.length ? [linhaServico] : [], [linhaGeral]);
   const cardsEl = document.getElementById('fin-breakdown-cards');
   if (cardsEl) {
     cardsEl.innerHTML = linhas.map(l => `
@@ -1499,11 +1505,29 @@ function _finListaDetalhada(parcelas, hoje) {
         btn('Organizar pelo extrato', `finOrganizarPeloExtrato('${cOrg.id}')`, 'background:var(--blue);color:#fff'));
     }
   }
+  // Histórico do cliente (pedido 12-08): PIX ligados a Pedido/Degustação na
+  // Conciliação — recebidos à parte, fora do contrato.
+  let historico = '';
+  const servicos = typeof concServicosDaParcela === 'function' && parcelas.length ? concServicosDaParcela(parcelas.find(f => !f.isFechamento) || parcelas[0]) : [];
+  if (servicos.length) {
+    historico = `<tr><td colspan="9" style="padding:9px 8px 5px;font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;border-top:1px solid var(--border2)">Histórico do cliente — fora do contrato</td></tr>` +
+      servicos.map(e => `<tr style="border-top:1px solid var(--border)">` +
+        td(`<b>${_concServicoRotulo(e.servico).replace(/</g, '&lt;')}</b>`) +
+        td('—') +
+        td('—', 'text-align:right') +
+        td(fR(e.valor), 'font-family:var(--mono);text-align:right;white-space:nowrap') +
+        td(fd(e.data) + ' · PIX', 'white-space:nowrap') +
+        td(`<span style="display:inline-block;background:var(--green-bg);color:var(--green);border-radius:5px;padding:1px 7px;font-size:11px;font-weight:600;white-space:nowrap">Recebido</span>`) +
+        td('—', 'text-align:right') +
+        td(`<span style="font-size:11px;color:var(--text3)">${String(e.razao || e.lancamento || '').replace(/</g, '&lt;')}</span>`) +
+        td(btn('Desfazer', `concPixServicoDesfazer('${e.id}')`, 'background:var(--bg2);color:var(--red)'), 'white-space:nowrap;text-align:right') +
+      `</tr>`).join('');
+  }
   return `<div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg2);margin-top:2px">
     ${avisoJuntar}
     <table style="width:100%;border-collapse:collapse">
       <thead><tr>${th('Parcela')}${th('Vencimento')}${th('Previsto')}${th('Pago')}${th('Pago em')}${th('Situação')}${th('Pago a mais')}${th('Comprovante')}${th('')}</tr></thead>
-      <tbody>${linhas}</tbody>
+      <tbody>${linhas}${historico}</tbody>
     </table></div>`;
 }
 
@@ -1604,7 +1628,7 @@ function _finSituacaoClara(c, g) {
   // Quitado não leva frase (pedido 12-07) — só o que pede atenção.
   // Sem "Falta receber R$..." (pedido 12-07: tela limpa) — o Pendente ao
   // lado já mostra quanto falta.
-  let txt = '', txtServ = '';
+  let txt = '';
   const btnCss ='font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)';
   const acoes = [];
   const a = c && typeof _finOrganizarAnalise === 'function' && !c.organizadoPeloExtrato ? _finOrganizarAnalise(c) : null;
@@ -1626,15 +1650,12 @@ function _finSituacaoClara(c, g) {
       if (typeof concPixNaoEDoCliente === 'function') acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concPixNaoEDoCliente('${m.e.id}','${p.id}')" style="${btnCss}" title="Esse PIX não é deste cliente — para de sugerir aqui">Não é deste cliente</button>`);
     });
   }
-  // PIX ligados a Pedido/Degustação deste cliente (fora do contrato, 12-08).
-  if (typeof concServicosDaParcela === 'function') {
-    const serv = concServicosDaParcela(parcelas.find(p => !p.isFechamento) || parcelas[0]);
-    if (serv.length) txtServ = serv.map(e => `${_concServicoRotulo(e.servico).replace(/</g, '&lt;')} ${fR(e.valor)} · PIX ${fd(e.data)}`).join('<br>');
-  }
+  // PIX de Pedido/Degustação: não aparecem aqui (tela limpa, pedido 12-08) —
+  // ficam no "Histórico do cliente" da lista aberta.
   // Sem "Registrar pagamento" na linha (pedido 12-07: tela limpa) — o
   // Recebido fica na lista aberta das parcelas.
-  if (!txt && !acoes.length && !txtServ) return '';
-  return `<div style="text-align:center;margin-top:5px">${txt ? `<div style="font-size:11px;font-weight:700;color:var(--amber)">${txt}</div>` : ''}${txtServ ? `<div style="font-size:10px;color:var(--text3)" title="Recebido à parte, fora do contrato">Fora do contrato: ${txtServ}</div>` : ''}${acoes.length ? '<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">' + acoes.join('') + '</div>' : ''}</div>`;
+  if (!txt && !acoes.length) return '';
+  return `<div style="text-align:center;margin-top:5px">${txt ? `<div style="font-size:11px;font-weight:700;color:var(--amber)">${txt}</div>` : ''}${acoes.length ? '<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">' + acoes.join('') + '</div>' : ''}</div>`;
 }
 
 // Chip compacto da parcela (Sintético): nome curto + valor, cor da situação.

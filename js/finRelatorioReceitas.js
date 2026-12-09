@@ -95,7 +95,8 @@ function _finRelDados(incluirFch) {
     var atras = venc && venc < hoje;
     var linha = { origem: 'ct', situacao: atras ? 'Atrasado' : 'Pendente', previsto: valor, recebido: 0, pendente: atras ? 0 : valor, atrasado: atras ? valor : 0, venc: venc,
       p: { descricao: 'Valor integral do contrato (sem parcelas)' } };
-    eventos.push({ data: c.data || '', nome: c.nomeEvento || c.nome || '—', vendido: valor, vendidoCt: valor, vendidoFch: 0, parcelas: [linha] });
+    eventos.push({ data: c.data || '', nome: c.nomeEvento || c.nome || '—', vendido: valor, vendidoCt: valor, vendidoFch: 0, parcelas: [linha],
+      ref: { id: '', contratoId: c.id, contrato: c.nome || '', evento: c.nomeEvento || c.nome || '', data: c.data || '' } });
   });
   Object.keys(grupos).forEach(function(k) {
     var g = grupos[k];
@@ -113,15 +114,43 @@ function _finRelDados(incluirFch) {
     var linhas = lista.map(function(p) { return _finRelParcela(p, hoje); }).filter(Boolean)
       .sort(function(a, b) { return (a.venc || '9999').localeCompare(b.venc || '9999'); });
     eventos.push({ data: g.data || '', nome: (c && (c.nomeEvento || c.nome)) || g.nome || '—', vendido: _finRelR2(vendidoCt + vendidoFch),
-      vendidoCt: _finRelR2(vendidoCt), vendidoFch: _finRelR2(vendidoFch), parcelas: linhas });
+      vendidoCt: _finRelR2(vendidoCt), vendidoFch: _finRelR2(vendidoFch), parcelas: linhas,
+      ref: g.parcelas.find(function(p) { return !p.isFechamento; }) || g.parcelas[0] || g.pFch });
   });
+  // Pedidos / Degustações (pedido 12-08): PIX do cliente ligado a serviço fora
+  // do contrato na Conciliação — entra como recebido, no evento do cliente.
+  var temServico = false;
+  var usados = {};
+  var linhaServ = function(e) {
+    temServico = true; usados[e.id] = true;
+    return { origem: 'srv', situacao: 'Recebido', previsto: e.valor, recebido: _finRelR2(e.valor), pendente: 0, atrasado: 0, venc: e.data,
+      p: { descricao: _concServicoRotulo(e.servico) + ' (PIX ' + fd(e.data) + ')', status: 'pago', dataPagamento: e.data, formaPagamento: 'pix' } };
+  };
+  if (typeof concServicosDaParcela === 'function') {
+    eventos.forEach(function(ev) {
+      ev.vendidoSrv = 0;
+      if (!ev.ref) return;
+      concServicosDaParcela(ev.ref).forEach(function(e) {
+        if (usados[e.id]) return;
+        ev.parcelas.push(linhaServ(e));
+        ev.vendidoSrv = _finRelR2(ev.vendidoSrv + e.valor);
+      });
+      ev.vendido = _finRelR2(ev.vendido + ev.vendidoSrv);
+    });
+    // Serviço de cliente sem parcela no período: linha própria.
+    (D.extratoBancario || []).forEach(function(e) {
+      if (!e.servico || usados[e.id] || !noPeriodo(e.servico.dataEvento || e.data)) return;
+      if (!_finBateBusca({ contratoId: e.servico.contratoId, contrato: e.servico.cliente, evento: e.servico.cliente })) return;
+      eventos.push({ data: e.servico.dataEvento || '', nome: e.servico.cliente || '—', vendido: _finRelR2(e.valor), vendidoCt: 0, vendidoFch: 0, vendidoSrv: _finRelR2(e.valor), parcelas: [linhaServ(e)] });
+    });
+  }
   eventos.forEach(function(ev) {
     ev.recebido = _finRelR2(ev.parcelas.reduce(function(s, l) { return s + l.recebido; }, 0));
     ev.pendente = _finRelR2(ev.parcelas.reduce(function(s, l) { return s + l.pendente; }, 0));
     ev.atrasado = _finRelR2(ev.parcelas.reduce(function(s, l) { return s + l.atrasado; }, 0));
   });
   eventos.sort(function(a, b) { return (a.data || '').localeCompare(b.data || '') || a.nome.localeCompare(b.nome); });
-  return { eventos: eventos, ini: ini, fim: fim };
+  return { eventos: eventos, ini: ini, fim: fim, temServico: temServico };
 }
 
 function finRelatorioGerar() {
@@ -168,12 +197,12 @@ function _finRelHTML(eventos, dados, cfg) {
     var sit = cfg.situacao;
     var colsG = sit === 'tudo' ? ['vendido', 'recebido', 'aberto'] : sit === 'aberto' ? ['aberto'] : [sit];
     var rotG = { vendido: 'Valor', recebido: 'Recebido', aberto: 'A receber', pendente: 'Pendente', atrasado: 'Atrasado' };
-    var grupos = [['ct', 'Contrato']].concat(cfg.fechamento ? [['fch', 'Fechamento']] : []);
+    var grupos = [['ct', 'Contrato']].concat(cfg.fechamento ? [['fch', 'Fechamento']] : [], dados.temServico && sit !== 'pendente' && sit !== 'atrasado' && sit !== 'aberto' ? [['srv', 'Pedido / Degustação']] : []);
     var totCol = sit === 'tudo' || sit === 'aberto' ? 'aberto' : sit;
     var T = {};
     var val = function(ev, origem, k) {
       var ls = ev.filtradas.filter(function(l) { return !origem || l.origem === origem; });
-      if (k === 'vendido') return origem === 'fch' ? ev.vendidoFch : origem === 'ct' ? ev.vendidoCt : ev.vendido;
+      if (k === 'vendido') return origem === 'fch' ? ev.vendidoFch : origem === 'ct' ? ev.vendidoCt : origem === 'srv' ? (ev.vendidoSrv || 0) : ev.vendido;
       if (k === 'aberto') return _finRelR2(soma(ls, 'pendente') + soma(ls, 'atrasado'));
       return soma(ls, k);
     };
