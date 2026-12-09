@@ -1209,6 +1209,9 @@ function rConciliacao() {
   var altas = comSug.filter(function(e) { return sug[e.id].alta; });
   var soma = function(l) { return l.reduce(function(s, e) { return s + e.valor; }, 0); };
   var lista = _concFiltro === 'conciliados' ? conc : _concFiltro === 'ignorados' ? ign : _concFiltro === 'sugestoes' ? comSug : _concFiltro === 'todos' ? todas : pend;
+  // Buscando um nome (pedido 12-08): mostra em qualquer situação — o PIX do
+  // Mauro estava conciliado e a aba "A conciliar" escondia o resultado.
+  if (_concBusca.trim()) lista = todas;
   lista = lista.slice().sort(function(a, b) { return b.data.localeCompare(a.data); });
 
   var anos = {}; anos[String(new Date().getFullYear())] = true;
@@ -1247,7 +1250,7 @@ function rConciliacao() {
       '<select onchange="_concMes=this.value;rConciliacao()" style="' + sel + '"><option value="">Todos os meses</option>' +
         MESES.map(function(m, i) { var v = String(i + 1).padStart(2, '0'); return '<option value="' + v + '"' + (v === _concMes ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
       '<input type="text" value="' + _concEsc(_concBusca) + '" placeholder="Buscar nome, CPF, valor" onchange="_concBusca=this.value;rConciliacao()" style="' + sel + ';min-width:180px">' +
-      (_concBusca.trim() ? '<span style="font-size:11px;color:var(--text3)">buscando em todos os anos e meses</span>' : '') +
+      (_concBusca.trim() ? '<span style="font-size:11px;color:var(--text3)">buscando em todos os anos, meses e situações</span>' : '') +
       (altas.length ? '<button class="btn-sm" onclick="concConfirmarTodas()" style="margin-left:auto;background:var(--green);color:#fff">Confirmar sugestões com valor igual (' + altas.length + ')</button>' : '') +
     '</div>' +
 
