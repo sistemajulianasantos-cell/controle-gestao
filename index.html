@@ -1552,6 +1552,7 @@
             <label class="lbl" style="margin:0">Até</label>
             <input id="fins-data-fim" class="inp" type="date" style="width:140px" onchange="document.getElementById('fins-ano').value='';document.getElementById('fins-mes').value='';rFinanceiroSintetico()">
             <button class="btn-sm" onclick="finRelatorioAbrir()" style="margin-left:auto;background:var(--bg3);border:1px solid var(--border2);color:var(--text)" title="Imprimir receitas do período: vendido, recebido, pendente e atrasado">Relatório</button>
+            <button class="btn-sm" onclick="finPrevisaoAbrir()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text)" title="Quanto deve entrar por dia (pelo vencimento das parcelas) e qual dia tem a maior entrada">Previsão de recebimentos</button>
           </div>
           <div style="overflow-x:auto">
             <table style="width:100%;border-collapse:collapse;font-size:12px">
@@ -2542,7 +2543,8 @@
 <script src="js/agenda.js?v=20261012e"></script>
 <script src="js/producao.js?v=20261012e"></script>
 <script src="js/financeiro.js?v=20261208d"></script>
-<script src="js/finRelatorioReceitas.js?v=20261208a"></script>
+<script src="js/finRelatorioReceitas.js?v=20261209a"></script>
+<script src="js/finPrevisao.js?v=20261209a"></script>
 <script src="js/fechamento.js?v=20261012e"></script>
 <script src="js/despesas.js?v=20261207t"></script>
 <script src="js/despRecorrentes.js?v=20261125a"></script>

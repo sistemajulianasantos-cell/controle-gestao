@@ -79,10 +79,13 @@ function _finRelParcela(p, hoje) {
   };
 }
 
-function _finRelDados(incluirFch) {
+// todos = true (Previsão de recebimentos, js/finPrevisao.js): ignora o filtro
+// de datas e a busca da tela, pra pegar todas as parcelas de todos os eventos.
+function _finRelDados(incluirFch, todos) {
   var hoje = new Date().toISOString().slice(0, 10);
-  var ini = (document.getElementById('fins-data-ini') || {}).value || '';
-  var fim = (document.getElementById('fins-data-fim') || {}).value || '';
+  var ini = todos ? '' : (document.getElementById('fins-data-ini') || {}).value || '';
+  var fim = todos ? '' : (document.getElementById('fins-data-fim') || {}).value || '';
+  var _finBateBusca = todos ? function() { return true; } : window._finBateBusca;
   var noPeriodo = function(d) { return (!ini || (d && d >= ini)) && (!fim || (d && d <= fim)); };
   var grupos = _finAgruparEventos((D.financeiro || []).filter(_finBateBusca).filter(function(f) { return noPeriodo(f.data); }));
   var semParc = {};
