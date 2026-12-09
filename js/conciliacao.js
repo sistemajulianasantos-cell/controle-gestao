@@ -537,8 +537,16 @@ function concPixServico(entradaId, ref) {
   if (!f) return;
   var cliente = (c && (c.nomeEvento || c.nome)) || f.evento || f.contrato || 'cliente';
   var dataEv = (c && c.data) || f.data || '';
+  // Valor igual a uma parcela em aberto do cliente = quase certo que é do
+  // contrato (caso Mauro/Bettina 12-08: sinal de 20% virou "Degustação").
+  var parcIgual = c && typeof _planoParcelasDoContrato === 'function'
+    ? _planoParcelasDoContrato(c).concat((D.financeiro || []).filter(function(x) { return x.isFechamento && _finContratoDaParcela(x) === c; }))
+        .find(function(x) { return x.status !== 'pago' && !x.aprovacaoPendente && Math.abs(_concRestante(x) - e.valor) < 0.01; })
+    : null;
+  var aviso = parcIgual ? '\n\nATENÇÃO: o valor é igual ao da parcela "' + (parcIgual.isFechamento ? 'Fechamento' : (parcIgual.descricao || 'Parcela')) +
+    '" (' + fR(_concRestante(parcIgual)) + ') deste contrato. Se for pagamento do contrato, cancele e use "Vincular PIX".' : '';
   sisDialogo('PIX de ' + fR(e.valor) + ' (' + (e.razao || e.lancamento) + ', ' + fd(e.data) + ') é de outro serviço de ' + cliente + '?\n\n' +
-    'Fica ligado ao cliente, fora do contrato: não muda as parcelas.', function(desc) {
+    'Fica ligado ao cliente, fora do contrato: não muda as parcelas.' + aviso, function(desc) {
     var sel = document.getElementById('msis-serv-tipo');
     e.servico = {
       tipo: sel ? sel.value : 'degustacao', descricao: String(desc || '').trim(),
