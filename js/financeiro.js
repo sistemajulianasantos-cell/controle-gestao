@@ -832,6 +832,53 @@ function finDesfazerOrganizacao(contratoId) {
   }, { ok: 'Desfazer' });
 }
 
+// Linha "PIX dd/mm/aaaa" criada pelo Organizar pelo extrato (pedido 12-08):
+// ela só existe porque houve aquele PIX — não é uma parcela prevista no
+// contrato. Se o PIX não era do contrato (degustação, pedido…), a linha sai e
+// o valor volta para o "Restante"; nunca fica como parcela "Atrasada".
+function _finLinhaPixOrganizada(f) {
+  if (!f || f.isFechamento || f.isRecebidoAMais) return false;
+  if (!/^PIX \d{2}\/\d{2}\/\d{4}$/.test(String(f.descricao || ''))) return false;
+  const c = typeof _finContratoDaParcela === 'function' ? _finContratoDaParcela(f) : null;
+  return !!(c && c.organizadoPeloExtrato);
+}
+
+// Tira a linha (não grava). O PIX fica solto na Conciliação sozinho: nenhuma
+// parcela aponta mais para ele.
+function _finTirarLinhaPix(f) {
+  const r2 = v => Math.round(v * 100) / 100;
+  const c = _finContratoDaParcela(f);
+  const valor = r2(Number(f.valorOriginal !== undefined ? f.valorOriginal : f.valorNum) || 0);
+  if (f.comprovante || f.temComprovante) { if (window.excluirComprovante) window.excluirComprovante(f.id); }
+  D.financeiro = D.financeiro.filter(x => x.id !== f.id);
+  if (valor <= 0.009) return;
+  const rest = _planoParcelasDoContrato(c).find(x => x.descricao === 'Restante' && x.status !== 'pago' && !x.aprovacaoPendente);
+  if (rest) {
+    rest.valorNum = r2((Number(rest.valorNum) || 0) + valor);
+    rest.valor = 'R$ ' + rest.valorNum.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    return;
+  }
+  let venc = '';
+  if (c.data) { const d = new Date(c.data + 'T12:00:00'); d.setDate(d.getDate() - 7); venc = d.toISOString().slice(0, 10); }
+  const ordem = _planoParcelasDoContrato(c).length + 1;
+  D.financeiro.push({ id: _gerarId('FIN'), contratoId: c.id, contrato: c.nome || f.contrato || '', evento: c.nomeEvento || c.nome || f.evento || '',
+    data: c.data || f.data || '', tipo: c.tipo || f.tipo || '', convidados: c.convidados || f.convidados || '',
+    descricao: 'Restante', ordemParcela: ordem, vencimento: venc, valorNum: valor,
+    valor: 'R$ ' + valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }), status: 'pendente' });
+}
+
+function finTirarLinhaPix(id) {
+  const f = (D.financeiro || []).find(x => x.id === id);
+  if (!_finLinhaPixOrganizada(f)) return;
+  sisDialogo('O ' + f.descricao + ' de ' + fR(f.valorOriginal !== undefined ? f.valorOriginal : f.valorNum) + ' não é pagamento deste contrato (degustação, pedido…)?\n\n' +
+    'A linha sai da lista e o valor volta para o "Restante". O PIX fica solto na Conciliação.', () => {
+    _finTirarLinhaPix(f);
+    sv('financeiro');
+    alert2('Linha retirada; valor voltou para o Restante.');
+    _finRefresh();
+  }, { ok: 'Não é do contrato' });
+}
+
 // Desfaz a junção: tira a parcela única e devolve as originais (pendentes).
 function _finSepararPagamentoUnico(f) {
   if (!f || !f.juntadas) return false;
@@ -1399,7 +1446,9 @@ function _finListaDetalhada(parcelas, hoje) {
   const td = (v, extra) => `<td style="padding:7px 8px;font-size:12px;color:var(--text);vertical-align:top;${extra || ''}">${v}</td>`;
   const btn = (txt, acao, estilo) => `<button class="btn-sm" onclick="${acao}" style="font-size:10px;padding:2px 7px;${estilo || 'background:var(--bg2)'}">${txt}</button>`;
   const linhas = parcelas.map(f => {
-    const s = _finSituacaoParcela(f, hoje);
+    // Linha de PIX que ficou sem o PIX: não é parcela do contrato, não "atrasa".
+    const s = f.status !== 'pago' && !f.aprovacaoPendente && _finLinhaPixOrganizada(f)
+      ? { cor: 'var(--text3)', bg: 'var(--border)', txt: 'PIX sem vínculo' } : _finSituacaoParcela(f, hoje);
     const venc = _finVencimentoEfetivo(f);
     const previsto = f.isRecebidoAMais ? '—' : fR(f.valorOriginal !== undefined ? f.valorOriginal : f.valorNum);
     const pago = f.status === 'pago' ? fR(f.valorPago != null ? f.valorPago : f.valorNum)
@@ -1420,6 +1469,7 @@ function _finListaDetalhada(parcelas, hoje) {
       acoes += btn('Desfazer', `marcarPendente('${f.id}')`, 'background:var(--bg2);color:var(--red)');
     } else if (f.valorNum) {
       acoes = btn('Recebido', `abrirModalPagamento('${f.id}')`, 'background:var(--green-bg);color:var(--green)');
+      if (_finLinhaPixOrganizada(f) && !Number(f.recebidoParcial)) acoes = btn('Não é do contrato', `finTirarLinhaPix('${f.id}')`, 'background:var(--bg2);color:var(--red)') + ' ' + acoes;
     }
     return `<tr style="border-top:1px solid var(--border)">` +
       td(`<b>${String(f.isFechamento ? 'Fechamento' : (f.descricao || 'Parcela')).replace(/</g, '&lt;')}</b>`) +
@@ -2195,8 +2245,20 @@ function rejeitarPagamentoMenor(id) {
 function marcarPendente(id, semConfirmar) {
   const f = (D.financeiro || []).find(x => x.id === id);
   if (!f) return;
+  // Linha "PIX dd/mm" do Organizar pelo extrato: desfazer = tirar a linha e
+  // devolver o valor ao Restante (não vira parcela atrasada — pedido 12-08).
+  if (f.status === 'pago' && _finLinhaPixOrganizada(f) && !f.aprovacaoPendente) {
+    if (!semConfirmar) {
+      sisDialogo('Desfazer o ' + f.descricao + '? A linha sai da lista e o valor volta para o "Restante". O PIX fica solto na Conciliação (pode ser de degustação, pedido…).',
+        () => marcarPendente(id, true), { ok: 'Desfazer pagamento' });
+      return;
+    }
+    _finTirarLinhaPix(f);
+    sv('financeiro'); _finRefresh();
+    return;
+  }
   if (f.status === 'pago' && !semConfirmar) {
-    const texto = 'Desfazer este pagamento? O comprovante e os ajustes automáticos aplicados às parcelas seguintes serão revertidos (quando possível).';
+    const texto ='Desfazer este pagamento? O comprovante e os ajustes automáticos aplicados às parcelas seguintes serão revertidos (quando possível).';
     // Janela do sistema (confirm() do navegador pode estar bloqueado).
     if (typeof sisDialogo === 'function') { sisDialogo(texto, () => marcarPendente(id, true), { ok: 'Desfazer pagamento' }); return; }
     if (!confirm(texto)) return;
