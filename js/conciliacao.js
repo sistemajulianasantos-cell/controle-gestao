@@ -96,6 +96,8 @@ function _concContratoDaParcela(f) {
 // inteiro em f.extratoId; parcial — cliente pagou a parcela em vários PIX —
 // em f.extratoParciais).
 function _concConciliada(e) {
+  // PIX de Pedido/Degustação do cliente (fora do contrato) também está resolvido.
+  if (e && e.servico) return true;
   // PIX distribuído entre várias parcelas do cliente (e.distribuicao =
   // { parcelaId: valor }) ou ligado a uma só (e.parcelaId).
   var ids = Object.keys(e.distribuicao || {});
@@ -250,8 +252,9 @@ function _concCpfsAprendidos() {
   var mapa = {};
   _concLista().forEach(function(e) {
     var cpf = _concDig(e.cpf);
-    if (!cpf || !_concConciliada(e)) return;
+    if (!cpf || e.servico || !_concConciliada(e)) return;
     var f = _concParcela(e.parcelaId);
+    if (!f) return;
     var k = typeof _finChaveContrato === 'function' ? _finChaveContrato(f) : (f.contratoId || f.contrato);
     (mapa[cpf] || (mapa[cpf] = {}))[k] = true;
   });
@@ -514,6 +517,76 @@ function concPixNaoEDoCliente(entradaId, parcelaId) {
     if (pgFin && pgFin.classList.contains('active') && typeof _finRefresh === 'function') _finRefresh();
     if (typeof rConciliacao === 'function') rConciliacao();
   }, { ok: 'Não é deste cliente' });
+}
+
+// ─── PIX DE PEDIDO / DEGUSTAÇÃO (pedido 12-08) ──────────────────────────────
+// O PIX é do cliente, mas não do contrato (degustação, pedido extra…): fica
+// ligado ao cliente como serviço à parte — não entra no contrato, não fica
+// "fantasma" na Conciliação e não volta a ser sugerido. e.servico =
+// { tipo, descricao, contratoId, chaves, cliente, dataEvento, em, por }.
+var CONC_SERVICOS = { degustacao: 'Degustação', pedido: 'Pedido', outro: 'Outro serviço' };
+function _concServicoRotulo(s) { return (CONC_SERVICOS[s && s.tipo] || 'Serviço') + (s && s.descricao ? ' — ' + s.descricao : ''); }
+
+// ref: id de uma parcela do cliente, ou {contratoIdx} (linha da Conciliação).
+function concPixServico(entradaId, ref) {
+  var e = _concLista().find(function(x) { return x.id === entradaId; });
+  if (!e) return;
+  var f = typeof ref === 'string' ? _concParcela(ref) : null;
+  var c = f ? _concContratoDaParcela(f) : (ref && ref.contratoIdx != null ? (D.contratos || [])[ref.contratoIdx] : null);
+  if (!f && c) f = { id: '', contratoId: c.id, contrato: c.nome || '', evento: c.nomeEvento || c.nome || '', data: c.data || '' };
+  if (!f) return;
+  var cliente = (c && (c.nomeEvento || c.nome)) || f.evento || f.contrato || 'cliente';
+  var dataEv = (c && c.data) || f.data || '';
+  sisDialogo('PIX de ' + fR(e.valor) + ' (' + (e.razao || e.lancamento) + ', ' + fd(e.data) + ') é de outro serviço de ' + cliente + '?\n\n' +
+    'Fica ligado ao cliente, fora do contrato: não muda as parcelas.', function(desc) {
+    var sel = document.getElementById('msis-serv-tipo');
+    e.servico = {
+      tipo: sel ? sel.value : 'degustacao', descricao: String(desc || '').trim(),
+      contratoId: (c && c.id) || f.contratoId || '', chaves: _concChavesRecusa(f), cliente: cliente, dataEvento: dataEv,
+      em: new Date().toISOString(), por: (typeof perfilAtual !== 'undefined' && perfilAtual) || '',
+    };
+    if (e.servico.tipo === 'degustacao' && c) {
+      var deg = (D.degustacoes || []).find(function(d) { return d.contratoId === c.id; });
+      if (deg) e.servico.degustacaoId = deg.id;
+    }
+    _concSugMemo = null;
+    sv('extratoBancario');
+    alert2('PIX ligado a ' + _concServicoRotulo(e.servico) + ' de ' + cliente + '.', 'success');
+    var pgFin = document.getElementById('page-financeiro');
+    if (pgFin && pgFin.classList.contains('active') && typeof _finRefresh === 'function') _finRefresh();
+    if (typeof rConciliacao === 'function') rConciliacao();
+  }, { ok: 'Ligar ao serviço', campo: 'Descrição (opcional) — ex: degustação 12/07, 2 garrafas extras' });
+  // Escolha do serviço, acima da descrição.
+  var campo = document.getElementById('msis-dialogo-campo');
+  if (campo) {
+    var s = document.createElement('select');
+    s.id = 'msis-serv-tipo'; s.className = 'inp';
+    s.style.cssText = 'width:100%;box-sizing:border-box;margin-top:10px';
+    s.innerHTML = Object.keys(CONC_SERVICOS).map(function(k) { return '<option value="' + k + '">' + CONC_SERVICOS[k] + '</option>'; }).join('');
+    campo.parentNode.insertBefore(s, campo);
+  }
+}
+
+function concPixServicoDesfazer(entradaId) {
+  var e = _concLista().find(function(x) { return x.id === entradaId; });
+  if (!e || !e.servico) return;
+  sisDialogo('Tirar o PIX de ' + fR(e.valor) + ' de ' + _concServicoRotulo(e.servico) + ' (' + e.servico.cliente + ')? Ele volta para "A conciliar".', function() {
+    delete e.servico;
+    _concSugMemo = null;
+    sv('extratoBancario');
+    var pgFin = document.getElementById('page-financeiro');
+    if (pgFin && pgFin.classList.contains('active') && typeof _finRefresh === 'function') _finRefresh();
+    if (typeof rConciliacao === 'function') rConciliacao();
+  }, { ok: 'Tirar do serviço' });
+}
+
+// PIX de serviço à parte deste cliente (para mostrar no Financeiro).
+function concServicosDaParcela(f) {
+  if (!f) return [];
+  var ks = _concChavesRecusa(f);
+  return _concLista().filter(function(e) {
+    return e.servico && (e.servico.chaves || []).some(function(k) { return ks.indexOf(k) !== -1; });
+  }).sort(function(a, b) { return a.data.localeCompare(b.data); });
 }
 
 function concPixLimparRecusas(entradaId) {
@@ -1195,7 +1268,11 @@ function _concLinhaHTML(e, s) {
   var parcialAberta = conciliada && e.modo === 'parcial' && f && f.status !== 'pago';
   var cor = parcialAberta ? 'var(--blue)' : conciliada ? 'var(--green)' : e.ignorado ? 'var(--text3)' : s ? 'var(--blue)' : 'var(--amber)';
   var direita;
-  if (conciliada) {
+  if (e.servico) {
+    direita = '<div style="font-size:12px;color:var(--green);font-weight:600">' + _concEsc(_concServicoRotulo(e.servico)) + ' — ' + _concEsc(e.servico.cliente || '') + '</div>' +
+      '<div style="font-size:10px;color:var(--text3)">fora do contrato' + (e.servico.dataEvento ? ' · evento ' + fd(e.servico.dataEvento) : '') + (e.servico.por ? ' · ' + _concEsc(e.servico.por) : '') + '</div>' +
+      '<button class="btn-sm" onclick="concPixServicoDesfazer(\'' + e.id + '\')" style="background:var(--bg3);margin-top:4px">Desfazer</button>';
+  } else if (conciliada) {
     var textoVinculo = e.modo === 'distribuido'
       ? (f ? (f.evento || f.contrato || '') : '') + ' — distribuído: ' + Object.keys(e.distribuicao || {}).map(function(pid) {
           var p = _concParcela(pid);
@@ -1224,6 +1301,7 @@ function _concLinhaHTML(e, s) {
         '<button class="btn-sm" onclick="concAbrirVincular(\'' + e.id + '\')" style="background:var(--bg3)">' + (s ? 'Outra parcela' : 'Vincular') + '</button>' +
         (contratoIdLinha ? '<button class="btn-sm" onclick="concAbrirDistribuir(\'' + e.id + '\',\'' + contratoIdLinha + '\',' + contratoIdxLinha + ')" style="background:var(--blue);color:#fff" title="Liga o PIX ao cliente e você decide como distribuir no que está em aberto">Vincular ao cliente</button>' : '') +
         (contratoIdLinha && typeof planoAbrir === 'function' ? '<button class="btn-sm" onclick="concAjustarParcelas(\'' + e.id + '\',\'' + contratoIdLinha + '\')" style="background:var(--bg3)" title="Mudar o plano de pagamento deste contrato (nº de parcelas) a partir dos PIX dele — atualiza o contrato e o Contas a Receber">Ajustar parcelas</button>' : '') +
+        (contratoIdLinha ? '<button class="btn-sm" onclick="concPixServico(\'' + e.id + '\',{contratoIdx:' + contratoIdxLinha + '})" style="background:var(--bg3)" title="O PIX é deste cliente, mas de degustação, pedido ou outro serviço — fora do contrato">Pedido / Degustação</button>' : '') +
         '<button class="btn-sm" onclick="concIgnorar(\'' + e.id + '\',true)" style="background:var(--bg3)">Ignorar</button>' +
       '</div>' +
       ((e.naoEDe || []).length ? '<div style="font-size:10px;color:var(--text3);margin-top:4px">Não é de: ' + _concEsc((e.naoEDeNomes || []).join(', ')) +

@@ -1604,8 +1604,8 @@ function _finSituacaoClara(c, g) {
   // Quitado não leva frase (pedido 12-07) — só o que pede atenção.
   // Sem "Falta receber R$..." (pedido 12-07: tela limpa) — o Pendente ao
   // lado já mostra quanto falta.
-  let txt = '';
-  const btnCss = 'font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)';
+  let txt = '', txtServ = '';
+  const btnCss ='font-size:10px;padding:2px 8px;background:var(--bg3);border:1px solid var(--border2);color:var(--text)';
   const acoes = [];
   const a = c && typeof _finOrganizarAnalise === 'function' && !c.organizadoPeloExtrato ? _finOrganizarAnalise(c) : null;
   if (a && !a.jaOk) {
@@ -1622,13 +1622,19 @@ function _finSituacaoClara(c, g) {
       temPix = true;
       const quem = String(m.e.razao || m.e.lancamento || '').replace(/</g, '&lt;').replace(/"/g, '&quot;');
       acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concVincularPixParcela('${m.e.id}','${p.id}')" style="${btnCss};border-color:var(--blue)" title="${quem} · ${String(m.motivo || '').replace(/"/g, '&quot;')}">Vincular PIX ${fd(m.e.data)} ${fR(m.e.valor)} · ${(p.isFechamento ? 'Fechamento' : _finRotuloParcela(p)).replace(/</g, '&lt;')}</button>`);
+      if (typeof concPixServico === 'function') acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concPixServico('${m.e.id}','${p.id}')" style="${btnCss}" title="O PIX é deste cliente, mas de degustação, pedido ou outro serviço — fica fora do contrato">Pedido / Degustação</button>`);
       if (typeof concPixNaoEDoCliente === 'function') acoes.push(`<button class="btn-sm" onclick="event.stopPropagation();concPixNaoEDoCliente('${m.e.id}','${p.id}')" style="${btnCss}" title="Esse PIX não é deste cliente — para de sugerir aqui">Não é deste cliente</button>`);
     });
   }
+  // PIX ligados a Pedido/Degustação deste cliente (fora do contrato, 12-08).
+  if (typeof concServicosDaParcela === 'function') {
+    const serv = concServicosDaParcela(parcelas.find(p => !p.isFechamento) || parcelas[0]);
+    if (serv.length) txtServ = serv.map(e => `${_concServicoRotulo(e.servico).replace(/</g, '&lt;')} ${fR(e.valor)} · PIX ${fd(e.data)}`).join('<br>');
+  }
   // Sem "Registrar pagamento" na linha (pedido 12-07: tela limpa) — o
   // Recebido fica na lista aberta das parcelas.
-  if (!txt && !acoes.length) return '';
-  return `<div style="text-align:center;margin-top:5px">${txt ? `<div style="font-size:11px;font-weight:700;color:var(--amber)">${txt}</div>` : ''}${acoes.length ? '<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">' + acoes.join('') + '</div>' : ''}</div>`;
+  if (!txt && !acoes.length && !txtServ) return '';
+  return `<div style="text-align:center;margin-top:5px">${txt ? `<div style="font-size:11px;font-weight:700;color:var(--amber)">${txt}</div>` : ''}${txtServ ? `<div style="font-size:10px;color:var(--text3)" title="Recebido à parte, fora do contrato">Fora do contrato: ${txtServ}</div>` : ''}${acoes.length ? '<div style="margin-top:4px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap">' + acoes.join('') + '</div>' : ''}</div>`;
 }
 
 // Chip compacto da parcela (Sintético): nome curto + valor, cor da situação.
