@@ -135,6 +135,7 @@ function orcAbrirAtualizarContrato(orcId) {
   set('morc-endereco', c.endereco);
   set('morc-endereco-evento', c.enderecoEvento || c.local);
   set('morc-cerimonia', c.cerimonia);
+  set('morc-cerimonia-hora', c.cerimoniaHora);
   set('morc-hora', c.hrInicio);
   set('morc-duracao', c.duracaoHoras ? String(c.duracaoHoras).replace('.', ',') : '');
   set('morc-modulos', c.modulos, true);
@@ -370,7 +371,8 @@ function _orcContratoRender(orc, cfgPlano) {
       // Casamento: cerimônia na igreja ou no local da festa ({{CERIMONIA_NO_LOCAL}}, 12-10).
       (_orcContratoEhCasamento(orc)
         ? '<div><label class="lbl">Cerimônia *</label><select id="morc-cerimonia" class="inp" style="' + campo + '">' +
-            '<option value="">Escolha…</option><option value="local">No local do evento</option><option value="igreja">Na igreja</option></select></div><div></div>'
+            '<option value="">Escolha…</option><option value="local">No local do evento</option><option value="igreja">Na igreja</option></select></div>' +
+            '<div><label class="lbl">Horário da cerimônia *</label><input id="morc-cerimonia-hora" class="inp" type="time" style="' + campo + '"></div>'
         : '') +
       '<div><label class="lbl">Horário de início da festa *</label><input id="morc-hora" class="inp" type="time" oninput="_orcContratoHoraFim()" onchange="_orcContratoHoraFim()" style="' + campo + '"></div>' +
       '<div><label class="lbl">Duração do bar (horas) *</label><input id="morc-duracao" class="inp" type="text" inputmode="decimal" oninput="_orcContratoHoraFim()" value="' + esc(_orcContratoDuracaoSugerida(orc)) + '" style="' + campo + '"></div>' +
@@ -585,11 +587,13 @@ function orcConfirmarGerarContrato() {
     coqueteis: val('morc-coqueteis'),
     destilados: _orcContratoBebidasSel() === 'cliente' ? '' : val('morc-destilados'),
     cerimonia: val('morc-cerimonia'),
+    cerimoniaHora: val('morc-cerimonia-hora'),
     coposTexto: val('morc-copos'),
     consignadasTexto: _orcContratoBebidasSel() === 'consignadas' ? val('morc-consig') : '',
   };
   var faltam = [];
   if (document.getElementById('morc-cerimonia') && !dados.cerimonia) faltam.push('cerimônia (na igreja ou no local)');
+  if (document.getElementById('morc-cerimonia-hora') && !dados.cerimoniaHora) faltam.push('horário da cerimônia');
   if (!dados.pacote) faltam.push('pacote fechado');
   else if (!dados.bebidasPor) faltam.push('bebidas (cliente/consignadas/Romero)');
   if (!dados.nome) faltam.push('nome completo');
@@ -646,7 +650,7 @@ function orcConfirmarGerarContrato() {
       bebidasCliente: dados.bebidasPor === 'cliente' ? 'Bebidas fornecidas pelo cliente' : '',
       horaExtra: fmt(dados.horaExtra), horaExtraNum: dados.horaExtra, convExtra: dados.convExtra,
       coqueteisTexto: dados.coqueteis, destiladosTexto: dados.destilados, duracaoHoras: dados.duracao,
-      cerimonia: dados.cerimonia || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
+      cerimonia: dados.cerimonia || '', cerimoniaHora: dados.cerimoniaHora || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
       proposta: orc.numeroProposta || '',
       pacote: dados.pacote, vencRestante: dados.vencRestante || '', modulos: dados.modulos,
       valorBruto: dados.valorBruto, desconto: dados.desconto, descontoTexto: dados.descontoTexto,
@@ -694,7 +698,7 @@ function _orcContratoGravarAtualizacao(orc, c, dados, info, valor) {
     bebidasCliente: dados.bebidasPor === 'cliente' ? 'Bebidas fornecidas pelo cliente' : '',
     horaExtra: fmt(dados.horaExtra), horaExtraNum: dados.horaExtra, convExtra: dados.convExtra,
     coqueteisTexto: dados.coqueteis, destiladosTexto: dados.destilados, duracaoHoras: dados.duracao,
-    cerimonia: dados.cerimonia || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
+    cerimonia: dados.cerimonia || '', cerimoniaHora: dados.cerimoniaHora || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
     pacote: dados.pacote, vencRestante: dados.vencRestante || '', modulos: dados.modulos,
     valorBruto: dados.valorBruto, desconto: dados.desconto, descontoTexto: dados.descontoTexto,
     atualizacoes: historico, atualizadoEm: new Date().toISOString(),
@@ -746,7 +750,7 @@ function orcBaixarContrato(orcId) {
     modulos: c.modulos || 0, horaExtra: Number(c.horaExtraNum) || 0, convExtra: Number(c.convExtra) || 0,
     equipeTexto: (c.equipeTexto || '').split(' · ').join('\n'),
     coqueteis: c.coqueteisTexto || c.cardapio || '', destilados: c.destiladosTexto || c.bebidasRomero || '',
-    cerimonia: c.cerimonia || '', coposTexto: c.coposTexto != null ? c.coposTexto : _orcContratoCoposSugeridos(orc),
+    cerimonia: c.cerimonia || '', cerimoniaHora: c.cerimoniaHora || '', coposTexto: c.coposTexto != null ? c.coposTexto : _orcContratoCoposSugeridos(orc),
     consignadasTexto: c.consignadasTexto != null ? c.consignadasTexto : ((c.bebidasPor === 'consignadas') ? _orcContratoConsignadasSugeridas(orc) : ''),
     vencRestante: c.vencRestante || '',
     valorBruto: Number(c.valorBruto) || Number(c.valorNum) || 0, desconto: Number(c.desconto) || 0, descontoTexto: c.descontoTexto || '',
@@ -813,7 +817,9 @@ function _orcContratoMarcacoes(info) {
     // Término do bar: dia seguinte quando passa da meia-noite (12-10).
     DIA_TERMINO: fd(info.dataTermino), DATA_TERMINO: fd(info.dataTermino),
     // Casamento: "Cerimônia: no local do evento" / "Cerimônia: na igreja"; outro tipo, vazio.
-    CERIMONIA_NO_LOCAL: dados.cerimonia === 'local' ? 'Cerimônia: no local do evento' : dados.cerimonia === 'igreja' ? 'Cerimônia: na igreja' : '',
+    // 12-10: com o horário — "Cerimônia: no local do evento, às 17h00min".
+    CERIMONIA_NO_LOCAL: dados.cerimonia ? 'Cerimônia: ' + (dados.cerimonia === 'local' ? 'no local do evento' : 'na igreja') + (dados.cerimoniaHora ? ', às ' + _orcContratoHoraTexto(dados.cerimoniaHora) : '') : '',
+    HORARIO_CERIMONIA: dados.cerimoniaHora ? _orcContratoHoraTexto(dados.cerimoniaHora) : '',
     CERIMONIA: dados.cerimonia === 'local' ? 'no local do evento' : dados.cerimonia === 'igreja' ? 'na igreja' : '',
     // Copos com valor de reposição, uma linha por copo (como digitado na janela).
     COPOS: linhas(dados.coposTexto).join('\n'),
@@ -881,6 +887,7 @@ function _orcContratoBaixarDocx(info) {
   if (!tpl) { alert2('Nenhum modelo de contrato importado para esse tipo de bebida.', 'error'); return false; }
   try {
     var zip = new PizZip(Uint8Array.from(atob(tpl.base64), function(c) { return c.charCodeAt(0); }));
+    _orcContratoAjustarModelo(zip);
     // Modelo com {{MARCAÇÃO}} ou {MARCAÇÃO} (como o da proposta).
     var docXml = (zip.file('word/document.xml') || { asText: function() { return ''; } }).asText().replace(/<[^>]+>/g, '');
     var opts = { paragraphLoop: true, linebreaks: true, nullGetter: function(part) {
@@ -917,6 +924,109 @@ function _orcContratoBaixarDocx(info) {
       '. Corrija no Word e importe o modelo de novo.', 'error');
     return false;
   }
+}
+
+// Ajusta a ESTRUTURA do modelo dela antes de preencher (12-10) — o texto não
+// muda. Assim qualquer versão do modelo que ela importar já sai certa:
+//  - tabela de bebidas consignadas: as linhas de exemplo (DESTILADO /
+//    GARRAFAS / R$ VALOR) viram 1 linha que se repete por bebida;
+//  - "término às {{HORARIO_FIM}} do dia {{DIA_FESTA}}" → {{DIA_TERMINO}};
+//  - "{{MODULOS}} modulos" → "{{MODULOS}}" (a marcação já diz "módulos") e
+//    sem o espaçamento entre letras;
+//  - assinaturas e a frase antes da tabela não ficam separadas por quebra de página.
+function _orcContratoAjustarModelo(zip) {
+  try {
+    var f = zip.file('word/document.xml');
+    if (!f) return;
+    var x = f.asText();
+    var txt = function(p) { return p.replace(/<w:tab\/>/g, '\t').replace(/<[^>]+>/g, ''); };
+    var paras = function() { return x.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []; };
+    // Troca a 1ª ocorrência sem interpretar "$" do texto (R$).
+    var troca = function(s, velho, novo) { var i = s.indexOf(velho); return i === -1 ? s : s.slice(0, i) + novo + s.slice(i + velho.length); };
+    var prender = function(p) {
+      if (/<w:keepNext\/>/.test(p)) return p;
+      if (/<w:pPr>/.test(p)) return p.replace(/<w:pPr>(\s*<w:pStyle [^>]*\/>)?/, function(m, s) { return '<w:pPr>' + (s || '') + '<w:keepNext/><w:keepLines/>'; });
+      if (/<w:pPr\/>/.test(p)) return p.replace('<w:pPr/>', '<w:pPr><w:keepNext/><w:keepLines/></w:pPr>');
+      return p.replace(/^<w:p( [^>]*)?>/, function(m) { return m + '<w:pPr><w:keepNext/><w:keepLines/></w:pPr>'; });
+    };
+
+    // 1) Tabela de bebidas consignadas.
+    if (x.indexOf('BEBIDAS_CONSIGNADAS') === -1) {
+      var tabelas = x.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) || [];
+      tabelas.forEach(function(tbl) {
+        var linhas = tbl.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g) || [];
+        var exemplos = linhas.filter(function(r) { return /DESTILADO/i.test(txt(r)); });
+        if (!exemplos.length) return;
+        var cels = exemplos[0].match(/<w:tc>[\s\S]*?<\/w:tc>/g) || [];
+        if (cels.length < 3) return;
+        var marc = ['{{#BEBIDAS_CONSIGNADAS}}{{BEBIDA}}', '{{ESTIMATIVA}}', '{{VALOR}}{{/BEBIDAS_CONSIGNADAS}}'];
+        var ci = 0;
+        var modelo = exemplos[0].replace(/<w:tc>[\s\S]*?<\/w:tc>/g, function(tc) {
+          var i = ci++;
+          var m = i === 0 ? marc[0] : i === cels.length - 1 ? marc[2] : i === 1 ? marc[1] : '';
+          var primeiro = true;
+          var nova = tc.replace(/<w:t(?: [^>]*)?>[^<]*<\/w:t>/g, function() {
+            var r = primeiro ? '<w:t xml:space="preserve">' + m + '</w:t>' : '<w:t></w:t>';
+            primeiro = false;
+            return r;
+          });
+          return primeiro ? tc : nova; // célula sem texto: não mexe
+        });
+        if (modelo.indexOf('{{#BEBIDAS_CONSIGNADAS}}') === -1 || modelo.indexOf('{{/BEBIDAS_CONSIGNADAS}}') === -1) return;
+        var achou = false;
+        var nova = tbl.replace(/<w:tr[ >][\s\S]*?<\/w:tr>/g, function(r) {
+          if (!/DESTILADO/i.test(txt(r))) return r;
+          if (achou) return '';
+          achou = true;
+          return modelo;
+        });
+        // Linhas da tabela presas umas às outras (exceto a última).
+        var nTr = (nova.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g) || []).length, iTr = 0;
+        nova = nova.replace(/<w:tr[ >][\s\S]*?<\/w:tr>/g, function(tr) {
+          return ++iTr < nTr ? tr.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, prender) : tr;
+        });
+        // Frase antes da tabela ("…CONSIGNADA, sendo:") vai junto com ela.
+        var ini = x.indexOf(tbl);
+        var antes = x.slice(0, ini).match(/<w:p[ >][\s\S]*?<\/w:p>/g) || [];
+        for (var k = antes.length - 1; k >= 0 && k >= antes.length - 3; k--) {
+          var p = antes[k];
+          var pos = x.lastIndexOf(p, ini);
+          x = x.slice(0, pos) + prender(p) + x.slice(pos + p.length);
+          ini = x.indexOf(tbl);
+          if (txt(p).trim()) break;
+        }
+        x = troca(x, tbl, nova);
+      });
+    }
+
+    // 2) Término no dia seguinte.
+    paras().forEach(function(p) {
+      if (!/t[ée]rmino [àa]s \{\{HORARIO_FIM\}\} do dia \{\{DIA_FESTA\}\}/.test(txt(p))) return;
+      var i = p.lastIndexOf('DIA_FESTA');
+      var np = p.slice(0, i) + 'DIA_TERMINO' + p.slice(i + 9);
+      if (/\{\{DIA_TERMINO\}\}/.test(txt(np))) x = troca(x, p, np);
+    });
+
+    // 3) Módulos.
+    paras().forEach(function(p) {
+      if (!/\{\{MODULOS\}\}\s*m[oó]dulos/i.test(txt(p))) return;
+      var np = p.replace(/<w:spacing w:val="-?\d+"\/>/g, '').replace(/\{\{MODULOS\}\}\s*m[oó]dulos/i, '{{MODULOS}}');
+      x = troca(x, p, np);
+    });
+
+    // 4) Assinaturas: de "Por estarem combinados" até a linha da CONTRATADA.
+    var ps = paras();
+    var a = -1, b = -1;
+    ps.forEach(function(p, i) {
+      if (a === -1 && /Por estarem combinados/i.test(txt(p))) a = i;
+      else if (a !== -1 && b === -1 && /CONTRATAD[OA]\s*:/i.test(txt(p))) b = i;
+    });
+    if (a !== -1 && b > a) {
+      var ip = -1;
+      x = x.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function(p) { ip++; return ip >= a && ip < b ? prender(p) : p; });
+    }
+    zip.file('word/document.xml', x);
+  } catch (e) { console.warn('_orcContratoAjustarModelo', e); }
 }
 
 // Parágrafo justificado com quebra de linha (Equipe, Coquetéis, Copos) fazia o
