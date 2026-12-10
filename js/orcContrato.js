@@ -191,12 +191,12 @@ function _orcContratoRender(orc) {
       '<div><label class="lbl">Horário de início da festa *</label><input id="morc-hora" class="inp" type="time" oninput="_orcContratoHoraFim()" onchange="_orcContratoHoraFim()" style="' + campo + '"></div>' +
       '<div><label class="lbl">Duração do bar (horas) *</label><input id="morc-duracao" class="inp" type="text" inputmode="decimal" oninput="_orcContratoHoraFim()" value="' + esc(_orcContratoDuracaoSugerida(orc)) + '" style="' + campo + '"></div>' +
       '<div id="morc-hora-fim" style="grid-column:1/-1;font-size:12px;color:var(--text3);margin-top:-4px"></div>' +
-      '<div><label class="lbl">Módulos de bar (1,20m cada) *</label><input id="morc-modulos" class="inp" type="number" min="1" step="1" placeholder="ex: 2" style="' + campo + '"></div>' +
-      '<div></div>' +
+      '<div><label class="lbl">Módulos de bar (1,20m cada) *</label><input id="morc-modulos" class="inp" type="number" min="1" step="1" placeholder="ex: 2" oninput="this.dataset.manual=1" style="' + campo + '"></div>' +
+      '<div style="font-size:10px;color:var(--text3);align-self:end;padding-bottom:10px">1 módulo por Bartender e por Head Bartender da equipe abaixo. Dá pra editar.</div>' +
       '<div><label class="lbl">Valor da hora extra (R$) *</label><input id="morc-he" class="inp" type="text" inputmode="decimal" oninput="this.dataset.manual=1" placeholder="escolha o pacote" style="' + campo + '"></div>' +
       '<div><label class="lbl">Valor por convidado extra (R$) *</label><input id="morc-convextra" class="inp" type="text" inputmode="decimal" oninput="this.dataset.manual=1" placeholder="escolha o pacote" style="' + campo + '"></div>' +
-      '<div style="grid-column:1/-1;font-size:10px;color:var(--text3);margin-top:-4px">Calculados pelo pacote escolhido: hora extra = 20% do valor do pacote; convidado extra = valor por pessoa + 20%. Dá pra editar.</div>' +
-      '<div style="grid-column:1/-1"><label class="lbl">Equipe (uma por linha)</label><textarea id="morc-equipe" class="inp" rows="3" style="' + campo + ';resize:vertical">' + esc(_orcContratoEquipeSugerida(orc)) + '</textarea></div>' +
+      '<div style="grid-column:1/-1;font-size:10px;color:var(--text3);margin-top:-4px">Calculados pelo valor final do contrato (já com o valor fechado ou desconto): hora extra = 20% do valor final; convidado extra = valor final por pessoa + 20%. Dá pra editar.</div>' +
+      '<div style="grid-column:1/-1"><label class="lbl">Equipe (uma por linha)</label><textarea id="morc-equipe" class="inp" rows="3" oninput="_orcContratoModulosSugeridos()" style="' + campo + ';resize:vertical">' + esc(_orcContratoEquipeSugerida(orc)) + '</textarea></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Coquetéis (um por linha)</label><textarea id="morc-coqueteis" class="inp" rows="5" style="' + campo + ';resize:vertical">' + esc(_orcContratoCoqueteisSugeridos(orc)) + '</textarea></div>' +
       '<div id="morc-destilados-row" style="grid-column:1/-1"><label class="lbl">Destilados</label><textarea id="morc-destilados" class="inp" rows="2" style="' + campo + ';resize:vertical">' + esc(_orcContratoDestiladosSugeridos(orc)) + '</textarea></div>' +
       '<div style="grid-column:1/-1;font-size:10px;color:var(--text3);margin-top:-4px">Equipe, coquetéis e destilados vêm do orçamento — ajuste o que for diferente no contrato.</div>' +
@@ -216,6 +216,7 @@ function _orcContratoRender(orc) {
     '</div>';
   _orcContratoBebidasMudou();
   _orcContratoHoraFim();
+  _orcContratoModulosSugeridos();
   _orcContratoAtualizarTotal();
 }
 
@@ -231,19 +232,44 @@ function _orcContratoBebidasSel() {
 
 function _orcContratoPacoteMudou() {
   _orcContratoBebidasMudou();
-  _orcContratoValoresExtras();
   _orcContratoAtualizarTotal();
 }
 
-// Hora extra = 20% do valor do pacote; convidado extra = valor por pessoa + 20%.
-// Só preenche campo que ela não digitou à mão.
+// Módulos de bar = 1 por Bartender + 1 por Head Bartender, contados no campo
+// Equipe (pedido 12-10). Acompanha a equipe enquanto ela não digitar o
+// número à mão.
+function _orcContratoModulosDaEquipe() {
+  var txt = ((document.getElementById('morc-equipe') || {}).value || '');
+  var n = 0;
+  txt.split('\n').forEach(function(l) {
+    var m = l.trim().match(/^(\d+)\s*(?:x\s*)?(.*)$/i);
+    var qtd = m ? parseInt(m[1], 10) : 1;
+    var nome = (m ? m[2] : l).trim();
+    if (/bartender/i.test(nome)) n += qtd;
+  });
+  return n;
+}
+function _orcContratoModulosSugeridos() {
+  var el = document.getElementById('morc-modulos');
+  if (!el || el.dataset.manual) return;
+  var n = _orcContratoModulosDaEquipe();
+  el.value = n > 0 ? String(n) : '';
+}
+
+// Hora extra = 20% do valor final do contrato; convidado extra = valor final
+// por pessoa + 20%. Segue o valor fechado / desconto (pedido 12-10): antes
+// usava o valor do pacote sem desconto. Só preenche campo que ela não
+// digitou à mão.
 function _orcContratoValoresExtras() {
-  var orc = (D.orcamentos || []).find(function(o) { return o.id === _orcContratoId; });
-  var pac = _orcContratoOpcao().pacote;
-  if (!orc || !pac) return;
-  var r = typeof _orcCalcResumo === 'function' ? _orcCalcResumo(orc) : {};
-  var total = pac === 'completo' ? r.valorTotal : r.valorTotalEssencial;
-  var pp = pac === 'completo' ? r.porPessoa : r.porPessoaEssencial;
+  var v = _orcContratoLerValores();
+  if (!v.pacote) return;
+  var total = v.final;
+  var pp = v.convidados ? v.final / v.convidados : 0;
+  if (!v.convidados) {
+    var orc = (D.orcamentos || []).find(function(o) { return o.id === _orcContratoId; });
+    var r = orc && typeof _orcCalcResumo === 'function' ? _orcCalcResumo(orc) : {};
+    pp = v.pacote === 'completo' ? r.porPessoa : r.porPessoaEssencial;
+  }
   var arred = function(n) { return Math.round(n * 100) / 100; };
   var he = document.getElementById('morc-he');
   var ce = document.getElementById('morc-convextra');
@@ -297,6 +323,7 @@ function _orcContratoLerValores() {
 function _orcContratoAtualizarTotal() {
   var el = document.getElementById('morc-total');
   if (!el) return;
+  _orcContratoValoresExtras();
   if (typeof planoPreview === 'function') planoPreview('morc');
   var v = _orcContratoLerValores();
   if (!v.pacote) { el.innerHTML = 'Escolha o pacote para ver o valor final.'; return; }
