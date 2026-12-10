@@ -620,11 +620,13 @@ function _orcContratoBaixarDocx(info) {
     var docx = new Docxtemplater(zip, opts);
     docx.setData(_orcContratoMarcacoes(info));
     docx.render();
+    var nomeArq = nomeArquivoPadrao(typeof _propostaNumeroEfetivo === 'function' ? _propostaNumeroEfetivo(info.orc) : info.orc.numeroProposta,'CONTRATO ' + (info.dados.nome || info.orc.nomeCliente || ''), info.orc.dataEvento);
+    docxDefinirTitulo(docx.getZip(), nomeArq);
     var blob = new Blob([docx.getZip().generate({ type: 'arraybuffer' })],
       { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = nomeArquivoPadrao(typeof _propostaNumeroEfetivo === 'function' ? _propostaNumeroEfetivo(info.orc) : info.orc.numeroProposta,'CONTRATO ' + (info.dados.nome || info.orc.nomeCliente || ''), info.orc.dataEvento);
+    a.download = nomeArq;
     a.click();
     URL.revokeObjectURL(a.href);
     return true;

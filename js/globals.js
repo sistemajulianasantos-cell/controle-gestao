@@ -76,6 +76,26 @@ function nomeArquivoPadrao(codigo, nome, data, ext) {
   return ((partes.join(' _ ') || 'Documento') + (extra ? ' ' + extra : '')) + (ext || '.docx');
 }
 
+// Título interno do .docx gerado = nome do arquivo (pedido 12-10). O modelo
+// dela tem título "MODELO" nas propriedades; o Word leva esse título pro PDF
+// ao salvar, e o leitor de PDF mostra "MODELO" em vez do nome do arquivo.
+// zip = PizZip do documento (docx.getZip()), antes do generate.
+function docxDefinirTitulo(zip, nomeArquivo) {
+  try {
+    var f = zip.file('docProps/core.xml');
+    if (!f) return;
+    var titulo = String(nomeArquivo || '').replace(/\.docx$/i, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    var xml = f.asText();
+    var tag = '<dc:title>' + titulo + '</dc:title>';
+    if (/<dc:title\b[^>]*\/>/.test(xml)) xml = xml.replace(/<dc:title\b[^>]*\/>/, tag);
+    else if (/<dc:title\b[^>]*>[\s\S]*?<\/dc:title>/.test(xml)) xml = xml.replace(/<dc:title\b[^>]*>[\s\S]*?<\/dc:title>/, tag);
+    else if (xml.indexOf('</cp:coreProperties>') !== -1 && /xmlns:dc=/.test(xml)) xml = xml.replace('</cp:coreProperties>', tag + '</cp:coreProperties>');
+    else return;
+    zip.file('docProps/core.xml', xml);
+  } catch (e) { console.warn('docxDefinirTitulo', e); }
+}
+
 // Data "AAAA-MM-DD" que existe de verdade e com ano entre 1900 e 2099.
 // 11-24: orçamento salvo com "20227-09-11" (ano de 5 dígitos) quebrava o nome
 // do arquivo da proposta e os filtros por mês.

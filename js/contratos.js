@@ -591,10 +591,12 @@ async function gerarContratoDocx() {
       VALOR_CONVIDADO_EXTRA: dadosContrato.convExtra || '',
     });
     docx.render();
+    const nomeArq = nomeArquivoPadrao('', 'CONTRATO ' + nome, data);
+    docxDefinirTitulo(docx.getZip(), nomeArq);
     const blob = new Blob([docx.getZip().generate({type:'arraybuffer'})], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = nomeArquivoPadrao('', 'CONTRATO ' + nome, data);
+    a.download = nomeArq;
     a.click(); URL.revokeObjectURL(a.href);
 
     // Salvar na lista e alimentar agenda + financeiro

@@ -811,11 +811,13 @@ function _propostaGerarDocx(orc) {
         (vazias.length ? 'Saíram vazias: ' + vazias.join(', ') + ' (campo em branco no orçamento ou desmarcado em "O que aparece no PDF").' : ''), 'error');
     }
 
+    var nomeArq = _propostaNomeArquivo(orc);
+    docxDefinirTitulo(docx.getZip(), nomeArq);
     var blob = new Blob([docx.getZip().generate({ type: 'arraybuffer' })],
       { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = _propostaNomeArquivo(orc);
+    a.download = nomeArq;
     a.click();
     URL.revokeObjectURL(a.href);
   } catch (e) {
