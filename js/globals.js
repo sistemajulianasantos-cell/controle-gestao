@@ -119,11 +119,19 @@ function dataValidaISO(s) {
     if (!t.max) t.max = '2099-12-31';
     t.dataset.valorAnterior = dataValidaISO(t.value) ? t.value : '';
   }, true);
+  // 12-10: digitando o ano, o navegador dispara change a cada dígito
+  // ("0002", "0020", "0202", "2027") — voltar o valor ali impedia digitar a
+  // data. Agora, no meio da digitação, só não deixa a tela gravar; quem volta
+  // o valor anterior é a saída do campo, se a data ficou inválida.
   document.addEventListener('change', function(e) {
     var t = e.target;
     if (!t || t.type !== 'date' || !t.value) return;
     if (dataValidaISO(t.value)) { t.dataset.valorAnterior = t.value; return; }
     e.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('focusout', function(e) {
+    var t = e.target;
+    if (!t || t.type !== 'date' || !t.value || dataValidaISO(t.value)) return;
     t.value = t.dataset.valorAnterior || '';
     if (typeof alert2 === 'function') alert2('Data inválida — confira o ano (4 dígitos, ex: 2027). Nada foi salvo.', 'error');
   }, true);
