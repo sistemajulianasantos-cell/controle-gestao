@@ -118,7 +118,7 @@ function _orcContratoEquipeSugerida(orc) {
 
 // "- Moscow Mule (descrição da ficha)" — uma linha por coquetel.
 function _orcContratoCoqueteisSugeridos(orc) {
-  var nomes = Array.from(new Set((orc.insumos || []).flatMap(function(i) { return i.coqueteis || []; })));
+  var nomes = _orcCoqueteisOrdem(orc);
   return nomes.map(function(n) {
     var ficha = (typeof _propostaFichaDoCoquetel === 'function') ? _propostaFichaDoCoquetel(n) : null;
     var desc = ficha && ficha.descricao ? String(ficha.descricao).split('\n')[0].trim() : '';

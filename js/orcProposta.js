@@ -428,7 +428,7 @@ function _propostaFichaDoCoquetel(nome) {
 // Aviso na aba Proposta: coquetel sem ficha, sem descrição ou com ficha
 // duplicada (mais de uma com o mesmo nome em Regras → Fichas de Coquetéis).
 function _propostaAvisoFichas(orc) {
-  var nomes = Array.from(new Set((orc.insumos || []).flatMap(function(i) { return i.coqueteis || []; })));
+  var nomes = _orcCoqueteisOrdem(orc);
   var avisos = [];
   nomes.forEach(function(n) {
     var cands = _propostaFichasDoNome(n);
@@ -443,7 +443,7 @@ function _propostaAvisoFichas(orc) {
 }
 
 function _propostaCardapioTexto(orc) {
-  var nomes = Array.from(new Set((orc.insumos || []).flatMap(function(i) { return i.coqueteis || []; })));
+  var nomes = _orcCoqueteisOrdem(orc);
   if (!nomes.length) return '';
   return nomes.map(function(n) {
     var ficha = _propostaFichaDoCoquetel(n);

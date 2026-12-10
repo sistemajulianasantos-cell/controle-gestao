@@ -1149,7 +1149,7 @@ function rOrcCardapio(orc) {
 
   const grupoLabel = (buscarTipoEventoPorId(p.tipoEvento||'outros')||{}).nome || (p.tipoEvento||'outros');
 
-  const coqueteisAplicados = [...new Set(insumos.flatMap(i => i.coqueteis||[]))];
+  const coqueteisAplicados = _orcCoqueteisOrdem(orc);
   const coqueteisHtml = coqueteisAplicados.length ? `
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:14px">
       <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">🍹 Coquetéis aplicados</div>
@@ -1340,6 +1340,7 @@ function orcExcluirCoquetel(orcId, nomeCoquetel) {
     if (ins.coqueteis.length === 0) { removidos++; return false; }
     return true;
   });
+  if (Array.isArray(orc.ordemCoqueteis)) orc.ordemCoqueteis = orc.ordemCoqueteis.filter(c => c !== nomeCoquetel);
 
   sv('orcamentos');
   alert2(`🗑️ "${nomeCoquetel}" removido${removidos ? ' · ' + removidos + ' insumo(s) exclusivo(s) excluído(s)' : ''}.`);
@@ -1742,8 +1743,45 @@ function _sincronizarItensAutoGlobais(orc, conv, bartenders, equipeTotal, cargoC
 // ao aplicar uma ficha por vez quanto ao aplicar várias de uma vez (cardápio
 // sugerido do Tipo de Evento, ver orcAplicarSugestaoCardapio). Devolve
 // {adicionados, atualizados}.
+// Coquetéis aplicados no orçamento, na ORDEM EM QUE FORAM ADICIONADOS (pedido
+// 12-10: o contrato saía com o cardápio fora da ordem da proposta). Antes a
+// ordem vinha da lista de insumos: coquetel adicionado depois que usa um
+// insumo já presente (ex: gin) "subia" pro lugar desse insumo.
+// orc.ordemCoqueteis guarda a ordem a partir de agora; orçamento antigo (sem
+// ela) usa a hora de criação do insumo mais novo de cada coquetel (o id
+// "ins-<timestamp>" é criado quando o coquetel é aplicado).
+// Usada na aba Cardápio, na proposta e no contrato.
+function _orcCoqueteisOrdem(orc) {
+  var insumos = (orc && orc.insumos) || [];
+  var presentes = [];
+  var maisNovo = {};
+  insumos.forEach(function(ins, idx) {
+    var m = /^ins-(\d{13})/.exec(String(ins.id || ''));
+    var ts = m ? Number(m[1]) : 0;
+    (ins.coqueteis || []).forEach(function(c) {
+      if (presentes.indexOf(c) === -1) presentes.push(c);
+      if (!(c in maisNovo) || ts > maisNovo[c]) maisNovo[c] = ts;
+    });
+  });
+  var salva = ((orc && orc.ordemCoqueteis) || []).filter(function(c) { return presentes.indexOf(c) !== -1; });
+  // Os que não estão na ordem salva (orçamento antigo): pela hora do insumo
+  // mais novo; empate ou sem hora, mantém a ordem da lista de insumos.
+  var resto = presentes.filter(function(c) { return salva.indexOf(c) === -1; });
+  resto.sort(function(a, b) { return (maisNovo[a] - maisNovo[b]) || (presentes.indexOf(a) - presentes.indexOf(b)); });
+  return salva.concat(resto);
+}
+
+// Registra o coquetel no fim da ordem (ao aplicar uma ficha). Na 1ª vez,
+// guarda antes a ordem atual dos que já estavam, pra eles não mudarem.
+function _orcRegistrarOrdemCoquetel(orc, fichaNome) {
+  if (!fichaNome) return;
+  if (!Array.isArray(orc.ordemCoqueteis)) orc.ordemCoqueteis = _orcCoqueteisOrdem(orc);
+  if (orc.ordemCoqueteis.indexOf(fichaNome) === -1) orc.ordemCoqueteis.push(fichaNome);
+}
+
 function _orcMergeItensCardapio(orc, items, fichaNome, temporada) {
   if (!orc.insumos) orc.insumos = [];
+  _orcRegistrarOrdemCoquetel(orc, fichaNome);
   let adicionados = 0, atualizados = 0;
   items.forEach(item => {
     // Nome sempre o específico da ficha ("VODKA ABSOLUT 1000ML"), que é o
