@@ -1173,6 +1173,7 @@ function rContratos() {
       <td><span class="tag ${statCor[c.status]||'tag-yellow'}">${c.status||'ativo'}</span></td>
       <td style="white-space:nowrap">
         <button class="btn-sm" onclick="abrirEdicaoContrato('${c.id}')" title="Editar contrato">✏️</button>
+        ${c.orcamentoId && typeof orcAbrirAtualizarContrato === 'function' && (D.orcamentos||[]).some(o => o.id === c.orcamentoId && o.contratoId === c.id) ? `<button class="btn-sm" onclick="orcAbrirAtualizarContrato('${c.orcamentoId}')" title="Mudar valor ou dados e gerar o Word do contrato de novo" style="background:var(--bg3);color:var(--blue)">Atualizar</button>` : ''}
         ${typeof planoAbrir === 'function' ? `<button class="btn-sm" onclick="planoAbrir('${c.id}')" title="Como o cliente vai pagar (20/80, 30/70, 50/50, parcelado…)" style="background:var(--bg3)">Plano</button>` : ''}
         <button class="btn-sm btn-red" onclick="excluirContrato('${c.id}', ${(D.contratos||[]).indexOf(c)})">✕</button>
       </td>

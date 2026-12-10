@@ -73,7 +73,8 @@ function _orcContratoDoOrc(orc) {
 function orcContratoBotaoHTML(orc, pararClique) {
   var stop = pararClique ? 'event.stopPropagation();' : '';
   if (_orcContratoDoOrc(orc)) {
-    return '<button class="btn-sm" onclick="' + stop + 'orcBaixarContrato(\'' + orc.id + '\')" title="Contrato já gerado para este orçamento — clique para baixar o .docx de novo" style="background:var(--bg3);color:var(--green);border:1px solid var(--green)">Contrato gerado</button>';
+    return '<button class="btn-sm" onclick="' + stop + 'orcBaixarContrato(\'' + orc.id + '\')" title="Contrato já gerado para este orçamento — clique para baixar o .docx de novo" style="background:var(--bg3);color:var(--green);border:1px solid var(--green)">Contrato gerado</button>' +
+      '<button class="btn-sm" onclick="' + stop + 'orcAbrirAtualizarContrato(\'' + orc.id + '\')" title="Mudar valor ou dados do contrato e gerar o Word de novo" style="background:var(--bg3);color:var(--blue);border:1px solid var(--blue)">Atualizar contrato</button>';
   }
   return '<button class="btn-sm" onclick="' + stop + 'orcAbrirGerarContrato(\'' + orc.id + '\')" title="Gerar o contrato deste orçamento" style="background:var(--blue);color:#fff">Gerar contrato</button>';
 }
@@ -97,8 +98,63 @@ function orcAbrirGerarContrato(orcId) {
   if (!orc) return;
   if (_orcContratoDoOrc(orc)) { orcBaixarContrato(orcId); return; }
   _orcContratoId = orcId;
+  _orcContratoAtualizando = null;
   _orcContratoModalEl();
   _orcContratoRender(orc);
+  openM('morc-contrato');
+}
+
+// ─── ATUALIZAR CONTRATO JÁ GERADO (pedido 12-10) ────────────────────────────
+// Reabre a janela com o que foi gravado no contrato; ela muda o valor (ou
+// outro campo), o .docx sai de novo e o MESMO contrato é atualizado (Agenda e
+// Produção acompanham). Parcelas no Financeiro não mudam sozinhas: se o valor
+// mudou, pergunta e abre o Plano, que refaz só as pendentes.
+var _orcContratoAtualizando = null;
+
+function orcAbrirAtualizarContrato(orcId) {
+  var orc = (D.orcamentos || []).find(function(o) { return o.id === orcId; });
+  var c = _orcContratoDoOrc(orc);
+  if (!c) return;
+  _orcContratoId = orcId;
+  _orcContratoAtualizando = c.id;
+  _orcContratoModalEl();
+  // Plano que estava no contrato (a prévia segue o valor novo).
+  _orcContratoRender(orc, (c.planoPagamento && c.planoPagamento.cfg) || null);
+  var set = function(id, v, manual) {
+    var el = document.getElementById(id);
+    if (!el || v == null || v === '') return;
+    el.value = String(v);
+    if (manual) el.dataset.manual = 1;
+  };
+  var opc = document.querySelector('input[name="morc-opcao"][value="' + (c.pacote || orc.pacoteFechado || 'completo') + '|' + (c.bebidasPor || 'romero') + '"]');
+  if (opc) opc.checked = true;
+  set('morc-desc-tipo', 'final');
+  set('morc-desc', fmtValorBR(Number(c.valorNum) || _planoValorContrato(c)));
+  set('morc-nome', c.nome);
+  set('morc-cpf', c.cpf);
+  set('morc-endereco', c.endereco);
+  set('morc-endereco-evento', c.enderecoEvento || c.local);
+  set('morc-cerimonia', c.cerimonia);
+  set('morc-hora', c.hrInicio);
+  set('morc-duracao', c.duracaoHoras ? String(c.duracaoHoras).replace('.', ',') : '');
+  set('morc-modulos', c.modulos, true);
+  set('morc-equipe', (c.equipeTexto || '').split(' · ').join('\n'));
+  set('morc-coqueteis', c.coqueteisTexto || c.cardapio);
+  set('morc-destilados', c.destiladosTexto || c.bebidasRomero);
+  set('morc-copos', c.coposTexto);
+  set('morc-consig', c.consignadasTexto);
+  // Hora extra e convidado extra: recalculados pelo valor novo (não marcados
+  // como digitados), igual na geração.
+  var titulo = document.querySelector('#morc-contrato .modal-title');
+  if (titulo) titulo.textContent = 'Atualizar contrato';
+  var btn = document.getElementById('btn-morc-gerar');
+  if (btn) btn.textContent = 'Atualizar contrato (.docx)';
+  var aviso = document.querySelector('#morc-contrato-corpo [data-aviso-gerar]');
+  if (aviso) aviso.innerHTML = 'Ao atualizar: o mesmo contrato é regravado com os dados acima e o Word sai de novo. Agenda e Produção acompanham. Se o valor mudou, o sistema pergunta antes de refazer as parcelas pendentes no Financeiro — as pagas não mudam.';
+  _orcContratoBebidasMudou();
+  _orcContratoHoraFim();
+  _orcContratoModulosSugeridos();
+  _orcContratoAtualizarTotal();
   openM('morc-contrato');
 }
 
@@ -261,9 +317,11 @@ function _orcContratoDuracaoSugerida(orc) {
 
 // ─── JANELA ──────────────────────────────────────────────────────────────────
 
-function _orcContratoRender(orc) {
+function _orcContratoRender(orc, cfgPlano) {
   var corpo = document.getElementById('morc-contrato-corpo');
   if (!corpo) return;
+  var tituloModal = document.querySelector('#morc-contrato .modal-title');
+  if (tituloModal) tituloModal.textContent = 'Gerar contrato';
   var esc = function(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
   var r = (typeof _orcCalcResumo === 'function') ? _orcCalcResumo(orc) : {};
   var campo = 'width:100%;box-sizing:border-box';
@@ -336,12 +394,12 @@ function _orcContratoRender(orc) {
       secao('Pagamento') +
       // Plano de pagamento (20/80, 30/70, 50/50, parcelado, personalizado) —
       // a prévia acompanha o valor final (com desconto). js/planoPagamento.js
-      '<div style="grid-column:1/-1">' + planoFormHTML('morc', { tipo: '20_80' }, {
+      '<div style="grid-column:1/-1">' + planoFormHTML('morc', cfgPlano || { tipo: '20_80' }, {
         valor: function() { return _orcContratoLerValores().final; }, dataEvento: orc.dataEvento,
       }) + '</div>' +
     '</div>' +
 
-    '<div style="font-size:11px;color:var(--text3);margin-top:10px">Ao gerar: o contrato entra em Contratos, o evento na Agenda, o sinal (20%) e o restante (80%) como pendentes no Financeiro, e a ficha em Produção.</div>' +
+    '<div data-aviso-gerar="1" style="font-size:11px;color:var(--text3);margin-top:10px">Ao gerar: o contrato entra em Contratos, o evento na Agenda, o sinal (20%) e o restante (80%) como pendentes no Financeiro, e a ficha em Produção.</div>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">' +
       '<button class="btn" onclick="closeM(\'morc-contrato\')" style="background:var(--bg3)">Cancelar</button>' +
       '<button class="btn" id="btn-morc-gerar" onclick="orcConfirmarGerarContrato()" style="background:var(--blue);color:#fff">Gerar contrato (.docx)</button>' +
@@ -451,6 +509,9 @@ function _orcContratoLerValores() {
   var txt = ((document.getElementById('morc-desc') || {}).value || '').trim();
   var qtd = txt ? parseValorBR(txt) : 0;
   var v = _orcContratoAplicarDesconto(bruto, tipo, qtd);
+  // Atualizando contrato: o valor novo pode passar do pacote calculado
+  // (negociou a mais) — vale o que ela digitou, sem desconto.
+  if (_orcContratoAtualizando && tipo === 'final' && qtd > bruto) v = { bruto: qtd, desconto: 0, final: Math.round(qtd * 100) / 100 };
   v.pacote = pacote; v.tipo = tipo; v.qtd = qtd; v.convidados = orc ? Number(orc.convidados) || 0 : 0;
   return v;
 }
@@ -504,7 +565,8 @@ function _orcContratoEquipeArray(txt) {
 function orcConfirmarGerarContrato() {
   var orc = (D.orcamentos || []).find(function(o) { return o.id === _orcContratoId; });
   if (!orc) return;
-  if (_orcContratoDoOrc(orc)) { closeM('morc-contrato'); orcBaixarContrato(orc.id); return; }
+  var atualizando = _orcContratoAtualizando ? (D.contratos || []).find(function(x) { return x.id === _orcContratoAtualizando; }) : null;
+  if (!atualizando && _orcContratoDoOrc(orc)) { closeM('morc-contrato'); orcBaixarContrato(orc.id); return; }
   var val = function(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
   var vals = _orcContratoLerValores();
   var dados = {
@@ -558,10 +620,12 @@ function orcConfirmarGerarContrato() {
   dados.vencRestante = plano.parcelas[1] ? plano.parcelas[1].vencimento : '';
 
   var btn = document.getElementById('btn-morc-gerar');
+  var btnTexto = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Gerando…'; }
   try {
     var info = _orcContratoInfo(orc, dados, valor);
     if (!_orcContratoBaixarDocx(info)) return;
+    if (atualizando) { _orcContratoGravarAtualizacao(orc, atualizando, dados, info, valor); return; }
 
     var fmt = function(v) { return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var equipe = _orcContratoEquipeArray(dados.equipeTexto);
@@ -604,7 +668,67 @@ function orcConfirmarGerarContrato() {
     console.error(e);
     alert2('Erro ao gerar o contrato: ' + (typeof _docxErroDetalhe === 'function' ? _docxErroDetalhe(e) : e.message), 'error');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Gerar contrato (.docx)'; }
+    if (btn) { btn.disabled = false; btn.textContent = btnTexto; }
+  }
+}
+
+// Regrava o MESMO contrato com o que veio da janela (Atualizar contrato).
+function _orcContratoGravarAtualizacao(orc, c, dados, info, valor) {
+  var fmt = function(v) { return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var usuario = typeof _orcUsuarioAtual === 'function' ? _orcUsuarioAtual() : '';
+  var valorAntes = _planoValorContrato(c);
+  var equipe = _orcContratoEquipeArray(dados.equipeTexto);
+  var historico = (c.atualizacoes || []).concat([{ em: new Date().toISOString(), por: usuario, valorAntes: valorAntes, valorDepois: valor }]);
+  // Parcelas já pagas continuam no plano gravado (o Financeiro é quem manda nelas).
+  var pagas = _planoParcelasDoContrato(c).filter(function(f) { return f.status === 'pago'; });
+  Object.assign(c, {
+    nome: dados.nome, nomeEvento: dados.nome, cpf: dados.cpf, endereco: dados.endereco, enderecoEvento: dados.enderecoEvento,
+    tipo: info.tipo, data: orc.dataEvento || c.data || '', local: dados.enderecoEvento, convidados: String(orc.convidados || c.convidados || ''),
+    hrInicio: dados.hrInicio, hrFim: info.hrFim, duracao: info.duracaoTexto,
+    equipe: equipe, equipeTotal: equipe.reduce(function(s, e) { return s + (e.qtd || 0); }, 0),
+    equipeTexto: dados.equipeTexto.split('\n').map(function(l) { return l.trim(); }).filter(Boolean).join(' · '),
+    opcao: fmt(valor), valorNum: valor,
+    cardapio: dados.coqueteis,
+    bebidasPor: dados.bebidasPor,
+    bebidasRomero: dados.bebidasPor === 'cliente' ? '' : dados.destilados,
+    bebidasCliente: dados.bebidasPor === 'cliente' ? 'Bebidas fornecidas pelo cliente' : '',
+    horaExtra: fmt(dados.horaExtra), horaExtraNum: dados.horaExtra, convExtra: dados.convExtra,
+    coqueteisTexto: dados.coqueteis, destiladosTexto: dados.destilados, duracaoHoras: dados.duracao,
+    cerimonia: dados.cerimonia || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
+    pacote: dados.pacote, vencRestante: dados.vencRestante || '', modulos: dados.modulos,
+    valorBruto: dados.valorBruto, desconto: dados.desconto, descontoTexto: dados.descontoTexto,
+    atualizacoes: historico, atualizadoEm: new Date().toISOString(),
+  });
+  // Sem parcela paga: o plano da janela vira o plano do contrato (o Financeiro
+  // só muda se ela confirmar abaixo). Com parcela paga, quem refaz é o Plano.
+  if (!pagas.length) {
+    c.planoPagamento = { tipo: dados.plano.tipo, cfg: dados.plano.cfg, parcelas: dados.plano.parcelas, atualizadoEm: new Date().toISOString(), atualizadoPor: usuario };
+    c.parcelas = dados.plano.parcelas.map(function(p) { return { valor: fmt(p.valor), descricao: p.descricao, vencimento: p.vencimento || '' }; });
+  }
+  orc.pacoteFechado = dados.pacote;
+  if (typeof sincronizarContratoComAbas === 'function') sincronizarContratoComAbas(c);
+  // Produção: cardápio e bebidas também acompanham.
+  (D.producoes || []).forEach(function(p) {
+    if (p.contratoId !== c.id) return;
+    p.cardapio = c.cardapio; p.bebidasRomero = c.bebidasRomero; p.bebidasCliente = c.bebidasCliente; p.horaExtra = c.horaExtra;
+  });
+  sv('contratos'); sv('producoes'); sv('orcamentos');
+  closeM('morc-contrato');
+  _orcContratoAtualizando = null;
+  if (typeof rContratos === 'function') rContratos();
+  if (typeof orcView !== 'undefined' && orcView === 'detalhe' && typeof rOrcDetalhe === 'function') rOrcDetalhe();
+  else if (typeof rOrcLista === 'function') rOrcLista();
+
+  // Financeiro: nada muda sozinho. Valor diferente das parcelas → pergunta e
+  // abre o Plano (refaz só as pendentes; as pagas não mudam).
+  var dv = typeof planoDivergenciaValor === 'function' ? planoDivergenciaValor(c) : null;
+  if (dv && typeof planoAbrir === 'function') {
+    var texto = 'Contrato atualizado e Word baixado.\n\nO valor do contrato ' + (Math.abs(valorAntes - valor) >= 0.01 ? 'mudou de ' + fR(valorAntes) + ' para ' + fR(valor) : 'é ' + fR(valor)) + '.\n\n' +
+      'As parcelas no Contas a Receber ainda somam ' + fR(dv.soma) + ' (pago ' + fR(dv.pago) + ' + pendente ' + fR(dv.pendente) + ').\n\n' +
+      'Refazer as parcelas pendentes pelo novo valor? As parcelas já pagas não mudam.';
+    sisDialogo(texto, function() { planoAbrir(c.id, pagas.length ? null : dados.plano.cfg); }, { ok: 'Refazer parcelas' });
+  } else {
+    alert2('Contrato atualizado — Word baixado de novo.' + (Math.abs(valorAntes - valor) >= 0.01 ? ' Valor: ' + fR(valorAntes) + ' → ' + fR(valor) + '.' : ''));
   }
 }
 
