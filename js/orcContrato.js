@@ -133,6 +133,127 @@ function _orcContratoDestiladosSugeridos(orc) {
   return lista.slice(0, -1).join(', ') + ' e ' + lista[lista.length - 1];
 }
 
+// ─── 12-10: cerimônia, copos, bebidas consignadas ───────────────────────────
+
+function _orcContratoNorm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim(); }
+
+function _orcContratoEhCasamento(orc) {
+  var p = (orc && orc.calcParams) || {};
+  if (p.tipoEvento === 'casamento') return true;
+  return /casamento/.test(_orcContratoNorm(typeof _propostaTipoEvento === 'function' ? _propostaTipoEvento(orc) : ''));
+}
+
+// Valor de reposição (regra dela): caneca R$ 55, porta retrato R$ 80, copo R$ 40.
+function _orcContratoValorReposicao(nome) {
+  var n = _orcContratoNorm(nome);
+  if (/porta.?retrato/.test(n)) return 80;
+  if (/caneca/.test(n)) return 55;
+  return 40;
+}
+
+// Copos usados pelos coquetéis do orçamento (com troca de copo já aplicada:
+// vem dos insumos do orçamento da categoria de copos). Sem isso, cai no copo
+// da ficha de cada coquetel. Porta retrato sempre entra.
+function _orcContratoCoposLista(orc) {
+  var catCopos = typeof CAT_COPOS !== 'undefined' ? CAT_COPOS : 'COPOS E TAÇAS';
+  var ehCopo = function(i) {
+    var cat = typeof categoriaAtualDoInsumo === 'function' ? categoriaAtualDoInsumo(i.nome, i.cat) : i.cat;
+    return _orcContratoNorm(cat) === _orcContratoNorm(catCopos);
+  };
+  var nomes = [];
+  var add = function(n) {
+    n = String(n || '').trim();
+    if (n && !nomes.some(function(x) { return _orcContratoNorm(x) === _orcContratoNorm(n); })) nomes.push(n);
+  };
+  (orc.insumos || []).filter(function(i) { return (i.coqueteis || []).length && ehCopo(i); }).forEach(function(i) { add(i.nome); });
+  if (!nomes.length && typeof nomeCopoDaFicha === 'function') {
+    (typeof _orcCoqueteisOrdem === 'function' ? _orcCoqueteisOrdem(orc) : []).forEach(function(c) {
+      add(nomeCopoDaFicha(typeof _propostaFichaDoCoquetel === 'function' ? _propostaFichaDoCoquetel(c) : null));
+    });
+  }
+  if (!nomes.some(function(n) { return /porta.?retrato/.test(_orcContratoNorm(n)); })) nomes.push('Porta retrato');
+  return nomes.map(function(n) { return { nome: _propostaNomeProprio(n), valor: _orcContratoValorReposicao(n) }; });
+}
+
+// "- Longo Xtar. Reposição: R$ 40,00 (unidade)" — formato dos contratos dela.
+function _orcContratoCoposSugeridos(orc) {
+  return _orcContratoCoposLista(orc).map(function(c) {
+    return '- ' + c.nome + '. Reposição: ' + fR(c.valor) + ' (unidade)';
+  }).join('\n');
+}
+
+// "VODKA ABSOLUT 1000ML" → "Vodka Absolut – 1000ml"
+function _orcContratoRotuloBebida(nome) {
+  var m = /^(.*?)\s*[-–]?\s*(\d+(?:[.,]\d+)?)\s*(ML|L|LT|LTS|LITROS?|CL)\s*$/i.exec(String(nome || '').trim());
+  if (!m) return _propostaNomeProprio(nome);
+  return _propostaNomeProprio(m[1]) + ' – ' + m[2] + m[3].toLowerCase();
+}
+
+// Estatística da Estimativa de Bebidas (Ref. Consumo) com o filtro do evento:
+// tipo de evento + faixa de convidados (±25%). Sem festa parecida nessa
+// faixa, usa todas as festas do tipo.
+function _orcContratoEstatsEvento(orc) {
+  if (typeof _rcGetStats !== 'function') return { stats: {}, grupo: '', faixa: null };
+  var tipo = ((orc.calcParams || {}).tipoEvento) || 'outros';
+  var grupo = typeof _calcTipoToGrupoRC === 'function' ? _calcTipoToGrupoRC(tipo) : 'CASAMENTO';
+  var conv = Number(orc.convidados) || 0;
+  var faixa = conv ? { min: Math.floor(conv * 0.75), max: Math.ceil(conv * 1.25) } : null;
+  return { comFaixa: faixa ? _rcGetStats(faixa) : {}, semFaixa: _rcGetStats(), grupo: grupo, faixa: faixa };
+}
+
+// Linhas da tabela: { bebida, estimativa, valor } a partir dos destilados do
+// orçamento. Estimativa = "Médio a Máximo" garrafas da Estimativa de Bebidas
+// (filtro do evento); valor = preço de revenda do Cadastro de Insumos
+// (temporada do orçamento). Sem dado: fica em branco pra ela preencher.
+function _orcContratoConsignadasLista(orc) {
+  var dest = typeof _propostaDadosComputados === 'function' ? _propostaDadosComputados(orc).destilados : [];
+  var est = _orcContratoEstatsEvento(orc);
+  var temporada = (orc.calcParams && orc.calcParams.temporada) || 'baixa';
+  var dois = function(n) { return n < 10 ? '0' + n : String(n); };
+  return dest.map(function(nome) {
+    var rc = typeof _rcMapFichaItemToRC === 'function' ? _rcMapFichaItemToRC(nome) : null;
+    var d = rc && est.comFaixa[est.grupo] && est.comFaixa[est.grupo][rc];
+    if (!d || d.avg == null) d = rc && est.semFaixa[est.grupo] && est.semFaixa[est.grupo][rc];
+    var estimativa = '';
+    if (d && d.avg != null) {
+      var a = Math.ceil(d.avg), b = Math.ceil(d.max != null ? d.max : d.avg);
+      estimativa = (a === b ? dois(a) : dois(a) + ' a ' + dois(b)) + ' und';
+    }
+    var ins = typeof buscarInsumoPorNome === 'function' ? buscarInsumoPorNome(nome) : null;
+    var rev = ins ? Number(temporada === 'alta' ? ins.revendaAltaTemporada : ins.revendaBaixaTemporada) || 0 : 0;
+    return { bebida: _orcContratoRotuloBebida(nome), estimativa: estimativa, valor: rev ? fR(rev) : '' };
+  });
+}
+
+function _orcContratoConsignadasSugeridas(orc) {
+  return _orcContratoConsignadasLista(orc).map(function(l) { return l.bebida + ' | ' + l.estimativa + ' | ' + l.valor; }).join('\n');
+}
+
+function _orcContratoConsignadasNota(orc) {
+  var est = _orcContratoEstatsEvento(orc);
+  return 'Estimativa de Bebidas filtrada por ' + _propostaFrase(est.grupo) +
+    (est.faixa ? ', de ' + est.faixa.min + ' a ' + est.faixa.max + ' convidados' : '') +
+    ' (médio a máximo de garrafas); valor = preço de revenda do Cadastro de Insumos (' + (((orc.calcParams || {}).temporada) === 'alta' ? 'alta' : 'baixa') + ' temporada).';
+}
+
+// Texto da janela → linhas da tabela do contrato.
+function _orcContratoConsignadasParse(txt) {
+  return String(txt || '').split('\n').map(function(l) { return l.trim(); }).filter(Boolean).map(function(l) {
+    var p = l.split('|').map(function(s) { return s.trim(); });
+    return { BEBIDA: p[0] || '', ESTIMATIVA: p[1] || '', VALOR: p[2] || '' };
+  });
+}
+
+// Data de término do bar: dia seguinte quando passa da meia-noite.
+function _orcContratoDataTermino(dataISO, hrInicio, duracao) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataISO || '') || !hrInicio || !(duracao > 0)) return dataISO || '';
+  var hm = hrInicio.split(':').map(Number);
+  var dias = Math.floor((hm[0] * 60 + (hm[1] || 0) + Math.round(duracao * 60)) / (24 * 60));
+  var d = new Date(dataISO + 'T12:00:00');
+  d.setDate(d.getDate() + dias);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
 function _orcContratoDuracaoSugerida(orc) {
   var t = _propostaTempoFesta(orc);
   return t.total ? String(t.total) : '';
@@ -188,6 +309,11 @@ function _orcContratoRender(orc) {
 
       secao('Evento') +
       '<div style="grid-column:1/-1"><label class="lbl">Endereço do evento *</label><input id="morc-endereco-evento" class="inp" type="text" placeholder="Como deve sair no contrato (ex: Clube do Ipê: Alameda do Ipê Amarelo, 1040…)" style="' + campo + '"></div>' +
+      // Casamento: cerimônia na igreja ou no local da festa ({{CERIMONIA_NO_LOCAL}}, 12-10).
+      (_orcContratoEhCasamento(orc)
+        ? '<div><label class="lbl">Cerimônia *</label><select id="morc-cerimonia" class="inp" style="' + campo + '">' +
+            '<option value="">Escolha…</option><option value="local">No local do evento</option><option value="igreja">Na igreja</option></select></div><div></div>'
+        : '') +
       '<div><label class="lbl">Horário de início da festa *</label><input id="morc-hora" class="inp" type="time" oninput="_orcContratoHoraFim()" onchange="_orcContratoHoraFim()" style="' + campo + '"></div>' +
       '<div><label class="lbl">Duração do bar (horas) *</label><input id="morc-duracao" class="inp" type="text" inputmode="decimal" oninput="_orcContratoHoraFim()" value="' + esc(_orcContratoDuracaoSugerida(orc)) + '" style="' + campo + '"></div>' +
       '<div id="morc-hora-fim" style="grid-column:1/-1;font-size:12px;color:var(--text3);margin-top:-4px"></div>' +
@@ -195,11 +321,17 @@ function _orcContratoRender(orc) {
       '<div style="font-size:10px;color:var(--text3);align-self:end;padding-bottom:10px">1 módulo por Bartender e por Head Bartender da equipe abaixo. Dá pra editar.</div>' +
       '<div><label class="lbl">Valor da hora extra (R$) *</label><input id="morc-he" class="inp" type="text" inputmode="decimal" oninput="this.dataset.manual=1" placeholder="escolha o pacote" style="' + campo + '"></div>' +
       '<div><label class="lbl">Valor por convidado extra (R$) *</label><input id="morc-convextra" class="inp" type="text" inputmode="decimal" oninput="this.dataset.manual=1" placeholder="escolha o pacote" style="' + campo + '"></div>' +
-      '<div style="grid-column:1/-1;font-size:10px;color:var(--text3);margin-top:-4px">Calculados pelo valor final do contrato (já com o valor fechado ou desconto): hora extra = 20% do valor final; convidado extra = valor final por pessoa + 20%. Dá pra editar.</div>' +
+      '<div style="grid-column:1/-1;font-size:10px;color:var(--text3);margin-top:-4px">Calculados pelo valor final do contrato (já com o valor fechado ou desconto): hora extra = 20% do valor final; convidado extra = valor final por pessoa arredondado pra cima + R$ 10,00. Dá pra editar.</div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Equipe (uma por linha)</label><textarea id="morc-equipe" class="inp" rows="3" oninput="_orcContratoModulosSugeridos()" style="' + campo + ';resize:vertical">' + esc(_orcContratoEquipeSugerida(orc)) + '</textarea></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Coquetéis (um por linha)</label><textarea id="morc-coqueteis" class="inp" rows="5" style="' + campo + ';resize:vertical">' + esc(_orcContratoCoqueteisSugeridos(orc)) + '</textarea></div>' +
       '<div id="morc-destilados-row" style="grid-column:1/-1"><label class="lbl">Destilados</label><textarea id="morc-destilados" class="inp" rows="2" style="' + campo + ';resize:vertical">' + esc(_orcContratoDestiladosSugeridos(orc)) + '</textarea></div>' +
       '<div style="grid-column:1/-1;font-size:10px;color:var(--text3);margin-top:-4px">Equipe, coquetéis e destilados vêm do orçamento — ajuste o que for diferente no contrato.</div>' +
+      // Copos dos coquetéis com valor de reposição ({{COPOS}}, 12-10).
+      '<div style="grid-column:1/-1"><label class="lbl">Copos — valor de reposição (um por linha)</label><textarea id="morc-copos" class="inp" rows="4" style="' + campo + ';resize:vertical">' + esc(_orcContratoCoposSugeridos(orc)) + '</textarea>' +
+        '<div style="font-size:10px;color:var(--text3);margin-top:2px">Copos dos coquetéis do orçamento: copo R$ 40,00, caneca R$ 55,00 e porta retrato sempre R$ 80,00. Dá pra editar.</div></div>' +
+      // Tabela de bebidas consignadas ({{#BEBIDAS_CONSIGNADAS}}, 12-10).
+      '<div id="morc-consig-row" style="grid-column:1/-1;display:none"><label class="lbl">Tabela de bebidas consignadas (bebida | estimativa | valor)</label><textarea id="morc-consig" class="inp" rows="5" style="' + campo + ';resize:vertical;font-family:var(--mono);font-size:11px">' + esc(_orcContratoConsignadasSugeridas(orc)) + '</textarea>' +
+        '<div style="font-size:10px;color:var(--text3);margin-top:2px">' + esc(_orcContratoConsignadasNota(orc)) + ' Uma bebida por linha, separando com | . Dá pra editar.</div></div>' +
 
       secao('Pagamento') +
       // Plano de pagamento (20/80, 30/70, 50/50, parcelado, personalizado) —
@@ -274,7 +406,8 @@ function _orcContratoValoresExtras() {
   var he = document.getElementById('morc-he');
   var ce = document.getElementById('morc-convextra');
   if (he && !he.dataset.manual && total > 0) he.value = fmtValorBR(arred(total * 0.2));
-  if (ce && !ce.dataset.manual && pp > 0) ce.value = fmtValorBR(arred(pp * 1.2));
+  // Convidado extra (pedido 12-10): valor por pessoa arredondado pra cima + R$ 10,00.
+  if (ce && !ce.dataset.manual && pp > 0) ce.value = fmtValorBR(Math.ceil(arred(pp)) + 10);
 }
 
 // Mostra "Término: 01:30" a partir do início + duração.
@@ -297,6 +430,8 @@ function _orcContratoBebidasMudou() {
   var aviso = document.getElementById('morc-modelo-aviso');
   var linhaDest = document.getElementById('morc-destilados-row');
   if (linhaDest) linhaDest.style.display = tipo === 'cliente' ? 'none' : '';
+  var linhaConsig = document.getElementById('morc-consig-row');
+  if (linhaConsig) linhaConsig.style.display = tipo === 'consignadas' ? '' : 'none';
   if (!aviso) return;
   if (!tipo) { aviso.innerHTML = ''; return; }
   var m = _contratoModeloInfo(tipo);
@@ -387,8 +522,12 @@ function orcConfirmarGerarContrato() {
     equipeTexto: val('morc-equipe'),
     coqueteis: val('morc-coqueteis'),
     destilados: _orcContratoBebidasSel() === 'cliente' ? '' : val('morc-destilados'),
+    cerimonia: val('morc-cerimonia'),
+    coposTexto: val('morc-copos'),
+    consignadasTexto: _orcContratoBebidasSel() === 'consignadas' ? val('morc-consig') : '',
   };
   var faltam = [];
+  if (document.getElementById('morc-cerimonia') && !dados.cerimonia) faltam.push('cerimônia (na igreja ou no local)');
   if (!dados.pacote) faltam.push('pacote fechado');
   else if (!dados.bebidasPor) faltam.push('bebidas (cliente/consignadas/Romero)');
   if (!dados.nome) faltam.push('nome completo');
@@ -443,6 +582,7 @@ function orcConfirmarGerarContrato() {
       bebidasCliente: dados.bebidasPor === 'cliente' ? 'Bebidas fornecidas pelo cliente' : '',
       horaExtra: fmt(dados.horaExtra), horaExtraNum: dados.horaExtra, convExtra: dados.convExtra,
       coqueteisTexto: dados.coqueteis, destiladosTexto: dados.destilados, duracaoHoras: dados.duracao,
+      cerimonia: dados.cerimonia || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
       proposta: orc.numeroProposta || '',
       pacote: dados.pacote, vencRestante: dados.vencRestante || '', modulos: dados.modulos,
       valorBruto: dados.valorBruto, desconto: dados.desconto, descontoTexto: dados.descontoTexto,
@@ -482,6 +622,8 @@ function orcBaixarContrato(orcId) {
     modulos: c.modulos || 0, horaExtra: Number(c.horaExtraNum) || 0, convExtra: Number(c.convExtra) || 0,
     equipeTexto: (c.equipeTexto || '').split(' · ').join('\n'),
     coqueteis: c.coqueteisTexto || c.cardapio || '', destilados: c.destiladosTexto || c.bebidasRomero || '',
+    cerimonia: c.cerimonia || '', coposTexto: c.coposTexto != null ? c.coposTexto : _orcContratoCoposSugeridos(orc),
+    consignadasTexto: c.consignadasTexto != null ? c.consignadasTexto : ((c.bebidasPor === 'consignadas') ? _orcContratoConsignadasSugeridas(orc) : ''),
     vencRestante: c.vencRestante || '',
     valorBruto: Number(c.valorBruto) || Number(c.valorNum) || 0, desconto: Number(c.desconto) || 0, descontoTexto: c.descontoTexto || '',
     // Plano gravado no contrato; contrato antigo → as parcelas que ele guardou.
@@ -508,6 +650,7 @@ function _orcContratoInfo(orc, dados, valor) {
     orc: orc, dados: dados, valor: valor, sinal: sinal, restante: Math.round((valor - sinal) * 100) / 100,
     parcelas: parcelas || [],
     hrFim: hrFim,
+    dataTermino: _orcContratoDataTermino(orc.dataEvento, dados.hrInicio, Number(dados.duracao) || 0),
     duracaoNumero: dur ? String(dur).replace('.', ',') : '',
     duracaoTexto: dur ? String(dur).replace('.', ',') + (dur === 1 ? ' hora' : ' horas') : '',
     tipo: _propostaTipoEvento(orc), localNome: _propostaLocalEvento(orc),
@@ -540,6 +683,19 @@ function _orcContratoMarcacoes(info) {
     DATA_EVENTO: fd(orc.dataEvento), DIA_FESTA: fd(orc.dataEvento),
     DATA_EVENTO_EXTENSO: dt ? dt.toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '',
     DATA_ASSINATURA: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }),
+    // 12-10: data de hoje (criação do contrato), "10 de dezembro de 2026".
+    DATA_ATUAL: new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }),
+    DATA_HOJE: fd(new Date().toISOString().slice(0, 10)),
+    // Término do bar: dia seguinte quando passa da meia-noite (12-10).
+    DIA_TERMINO: fd(info.dataTermino), DATA_TERMINO: fd(info.dataTermino),
+    // Casamento: "Cerimônia: no local do evento" / "Cerimônia: na igreja"; outro tipo, vazio.
+    CERIMONIA_NO_LOCAL: dados.cerimonia === 'local' ? 'Cerimônia: no local do evento' : dados.cerimonia === 'igreja' ? 'Cerimônia: na igreja' : '',
+    CERIMONIA: dados.cerimonia === 'local' ? 'no local do evento' : dados.cerimonia === 'igreja' ? 'na igreja' : '',
+    // Copos com valor de reposição, uma linha por copo (como digitado na janela).
+    COPOS: linhas(dados.coposTexto).join('\n'),
+    COPOS_LISTA: linhas(dados.coposTexto).map(function(l) { return { ITEM: l }; }),
+    // Tabela de bebidas consignadas: {{#BEBIDAS_CONSIGNADAS}}{{BEBIDA}} {{ESTIMATIVA}} {{VALOR}}{{/BEBIDAS_CONSIGNADAS}}.
+    BEBIDAS_CONSIGNADAS: _orcContratoConsignadasParse(dados.consignadasTexto),
     CONVIDADOS: String(orc.convidados || ''),
     CONVIDADOS_EXTENSO: orc.convidados ? _propostaNumExtenso(orc.convidados) : '',
     // Endereço exatamente como ela digitou; o nome do local fica separado.
@@ -620,6 +776,7 @@ function _orcContratoBaixarDocx(info) {
     var docx = new Docxtemplater(zip, opts);
     docx.setData(_orcContratoMarcacoes(info));
     docx.render();
+    _orcContratoSemEspalharQuebras(docx.getZip());
     var nomeArq = nomeArquivoPadrao(typeof _propostaNumeroEfetivo === 'function' ? _propostaNumeroEfetivo(info.orc) : info.orc.numeroProposta,'CONTRATO ' + (info.dados.nome || info.orc.nomeCliente || ''), info.orc.dataEvento);
     docxDefinirTitulo(docx.getZip(), nomeArq);
     var blob = new Blob([docx.getZip().generate({ type: 'arraybuffer' })],
@@ -636,6 +793,38 @@ function _orcContratoBaixarDocx(info) {
       '. Corrija no Word e importe o modelo de novo.', 'error');
     return false;
   }
+}
+
+// Parágrafo justificado com quebra de linha (Equipe, Coquetéis, Copos) fazia o
+// Word espalhar as palavras ("1      Head      Bartender"). Liga a opção do
+// Word "não expandir espaços em linha que termina com quebra" (12-10).
+function _orcContratoSemEspalharQuebras(zip) {
+  try {
+    var f = zip.file('word/settings.xml');
+    if (!f) return;
+    var xml = f.asText();
+    if (xml.indexOf('doNotExpandShiftReturn') !== -1) return;
+    var tag = '<w:doNotExpandShiftReturn/>';
+    if (xml.indexOf('<w:compat/>') !== -1) {
+      xml = xml.replace('<w:compat/>', '<w:compat>' + tag + '</w:compat>');
+    } else if (xml.indexOf('<w:compat>') !== -1) {
+      // Ordem exigida pelo Word: depois destes, antes do resto (compatSetting…).
+      var antes = ['useSingleBorderforContiguousCells', 'wpJustification', 'noTabHangInd', 'noLeading', 'spaceForUL', 'noColumnBalance',
+        'balanceSingleByteDoubleByteWidth', 'noExtraLineSpacing', 'doNotLeaveBackslashAlone', 'ulTrailSpace'];
+      var ini = xml.indexOf('<w:compat>') + '<w:compat>'.length;
+      var fim = xml.indexOf('</w:compat>', ini);
+      var pos = fim;
+      var re = /<w:([A-Za-z]+)/g, m;
+      re.lastIndex = ini;
+      while ((m = re.exec(xml)) && m.index < fim) {
+        if (antes.indexOf(m[1]) === -1) { pos = m.index; break; }
+      }
+      xml = xml.slice(0, pos) + tag + xml.slice(pos);
+    } else if (xml.indexOf('</w:settings>') !== -1) {
+      xml = xml.replace('</w:settings>', '<w:compat>' + tag + '</w:compat></w:settings>');
+    } else return;
+    zip.file('word/settings.xml', xml);
+  } catch (e) { console.warn('_orcContratoSemEspalharQuebras', e); }
 }
 
 // "Multi error" não diz qual marcação está errada (12-10): lista cada uma,
