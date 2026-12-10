@@ -632,9 +632,42 @@ function _orcContratoBaixarDocx(info) {
     return true;
   } catch (e) {
     console.error(e);
-    alert2('Erro ao montar o contrato: ' + e.message + ' — confira se as marcações no modelo estão digitadas certinho.', 'error');
+    alert2('Erro no modelo do contrato (' + _contratoModeloInfo(info.dados.bebidasPor).rotulo + '): ' + _orcContratoErroDetalhe(e) +
+      '. Corrija no Word e importe o modelo de novo.', 'error');
     return false;
   }
+}
+
+// "Multi error" não diz qual marcação está errada (12-10): lista cada uma,
+// com o trecho do modelo onde está, pra ela achar no Word. Mesmo tradutor
+// da proposta (DOCX_ERROS), trocando { } por {{ }} quando o modelo usa chave
+// dupla.
+function _orcContratoErroDetalhe(e) {
+  var lista = (e && e.properties && e.properties.errors) || (e && e.properties && e.properties.id ? [e] : []);
+  if (!lista.length) return (e && e.message) || String(e);
+  var duplo = false;
+  try {
+    var tpl = _contratoModelo(_orcContratoOpcao().bebidas);
+    duplo = new PizZip(Uint8Array.from(atob(tpl.base64), function(c) { return c.charCodeAt(0); }))
+      .file('word/document.xml').asText().replace(/<[^>]+>/g, '').indexOf('{{') !== -1;
+  } catch (x) {}
+  var msgsDuplo = {
+    unclosed_tag: 'abre {{ e não fecha com }}',
+    unopened_tag: 'tem }} sem o {{ antes',
+    duplicate_open_tag: 'tem {{{ (chave a mais) — deixe só {{',
+    duplicate_close_tag: 'tem }}} (chave a mais) — deixe só }}',
+    unbalanced_loop_tags: 'lista {{#...}} sem o {{/...}} de fechamento (ou fechamento sem abertura)',
+    closing_tag_does_not_match_opening_tag: 'a lista {{#...}} fecha com outro nome em {{/...}}',
+    loop_position_invalid: 'abertura {{#...}} e fechamento {{/...}} da lista em lugares que não combinam (ex.: um dentro de tabela e outro fora)',
+  };
+  var msgs = duplo ? msgsDuplo : (typeof DOCX_ERROS !== 'undefined' ? DOCX_ERROS : {});
+  var textos = lista.slice(0, 6).map(function(err) {
+    var p = err.properties || {};
+    var onde = p.context || p.xtag || '';
+    return (onde ? 'em "' + onde + '": ' : '') + (msgs[p.id] || p.explanation || err.message);
+  });
+  if (lista.length > 6) textos.push('e mais ' + (lista.length - 6));
+  return textos.join(' | ');
 }
 
 function contratoImportarModelo(inputEl, tipo) {
