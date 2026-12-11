@@ -253,15 +253,20 @@ function rFichasFotos() {
   }
 
   html += lista.length ? ('<div style="display:grid;gap:8px">' + lista.map(function(f) {
-    return '<div class="ficha-foto-linha" data-busca="' + _fichasFotosNorm(f.nome).replace(/"/g, '&quot;') + '" style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;display:flex;align-items:center;gap:12px">' +
-      '<label style="position:relative;flex:0 0 auto;cursor:pointer" title="Clique pra enviar ou trocar a foto">' +
-        '<img id="ficha-thumb-' + f.id + '" src="" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--border2);background:var(--bg2);display:block">' +
+    var extras = _fichaFotosExtras(f);
+    return '<div class="ficha-foto-linha" data-busca="' + _fichasFotosNorm(f.nome).replace(/"/g, '&quot;') + '" style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +
+      '<label style="position:relative;flex:0 0 auto;cursor:pointer" title="Foto principal (a do Catálogo) — clique pra trocar">' +
+        '<img id="ficha-thumb-' + f.id + '" src="" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:2px solid var(--blue);background:var(--bg2);display:block">' +
         '<span id="ficha-thumb-empty-' + f.id + '" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:8px;color:var(--text3);text-align:center;line-height:1.15;pointer-events:none">sem<br>foto</span>' +
         '<input type="file" accept="image/*" onchange="fichaSelecionarFoto(this,\'' + f.id + '\')" style="display:none">' +
       '</label>' +
-      '<span style="flex:1;font-size:12px;color:var(--text)">' + (f.nome || '').replace(/</g, '&lt;') + '</span>' +
-      '<label class="btn-sm" style="background:var(--bg2);cursor:pointer;white-space:nowrap">📷 Foto' +
+      '<span style="flex:1;min-width:140px;font-size:12px;color:var(--text)">' + (f.nome || '').replace(/</g, '&lt;') +
+        '<span style="display:block;font-size:10px;color:var(--text3)">' + (extras.length ? (extras.length + 1) + ' fotos · a de borda azul é a principal' : '') + '</span></span>' +
+      '<div id="ficha-extras-' + f.id + '" style="display:flex;gap:6px;flex-wrap:wrap">' + extras.map(function(k) { return _fichaFotoExtraHTML(f.id, k); }).join('') + '</div>' +
+      '<label class="btn-sm" style="background:var(--bg2);cursor:pointer;white-space:nowrap" title="Trocar a foto principal">Trocar principal' +
         '<input type="file" accept="image/*" onchange="fichaSelecionarFoto(this,\'' + f.id + '\')" style="display:none"></label>' +
+      '<label class="btn-sm" style="background:var(--blue);color:#fff;cursor:pointer;white-space:nowrap" title="Adicionar uma ou mais fotos deste coquetel">Adicionar fotos' +
+        '<input type="file" accept="image/*" multiple onchange="fichaAdicionarFotos(this,\'' + f.id + '\')" style="display:none"></label>' +
     '</div>';
   }).join('') + '</div>') : '<div style="font-size:12px;color:var(--text3)">Nenhuma ficha cadastrada. Cadastre os coquetéis na aba Fichas.</div>';
 
@@ -276,7 +281,124 @@ function rFichasFotos() {
       if (img && b64) img.src = b64;
       if (vazio) vazio.style.display = b64 ? 'none' : 'flex';
     });
+    _fichaFotosExtras(f).forEach(_fichaFotoExtraCarregar);
   });
+}
+
+// ── Várias fotos por coquetel (pedido 12-11) ────────────────────────────────
+// A principal continua em fichaFoto_<fichaId> (Catálogo, Ficha etc. não
+// mudam). As outras ficam em fichaFoto_<fichaId>_<n>, 1 documento cada; a
+// lista das chaves fica na ficha (f.fotosExtras).
+function _fichaFotosExtras(f) { return (f && Array.isArray(f.fotosExtras)) ? f.fotosExtras : []; }
+function _fichaFotoDomId(chave) { return 'ficha-extra-' + String(chave).replace(/[^\w-]/g, '_'); }
+
+function _fichaFotoExtraHTML(fichaId, chave) {
+  var id = _fichaFotoDomId(chave);
+  return '<div id="' + id + '-box" style="display:flex;flex-direction:column;align-items:center;gap:2px">' +
+    '<img id="' + id + '" src="" alt="" onclick="fichaFotoVer(this.src)" title="Clique pra ver maior" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--border2);background:var(--bg2);display:block;cursor:zoom-in">' +
+    '<div style="display:flex;gap:6px;font-size:9px">' +
+      '<a href="#" onclick="fichaFotoTornarPrincipal(\'' + fichaId + '\',\'' + chave + '\');return false" style="color:var(--blue)" title="Usar esta como a foto principal">principal</a>' +
+      '<a href="#" onclick="fichaFotoExcluirExtra(\'' + fichaId + '\',\'' + chave + '\');return false" style="color:var(--red)">excluir</a>' +
+    '</div></div>';
+}
+
+function _fichaFotoExtraCarregar(chave) {
+  if (typeof window.buscarFichaFoto !== 'function') return;
+  window.buscarFichaFoto(chave).then(function(b64) {
+    var img = document.getElementById(_fichaFotoDomId(chave));
+    if (img && b64) img.src = b64;
+  });
+}
+
+// Uma ou mais fotos: cada uma passa pelo enquadramento, uma depois da outra.
+// Coquetel sem foto principal: a primeira vira a principal.
+function fichaAdicionarFotos(inputEl, fichaId) {
+  var fila = Array.prototype.slice.call(inputEl.files || []);
+  inputEl.value = '';
+  var thumb0 = document.getElementById('ficha-thumb-' + fichaId);
+  var temPrincipal = !!(thumb0 && thumb0.getAttribute('src'));
+  var prox = function() {
+    var file = fila.shift();
+    if (!file) return;
+    var f = (D.fichas || []).find(function(x) { return x.id === fichaId; });
+    if (!f) return;
+    if (!temPrincipal) {
+      _cropAbrir(file, function(b64) {
+        return window.salvarFichaFoto(fichaId, b64).then(function(ok) { if (ok) temPrincipal = true; setTimeout(prox, 300); return ok; });
+      }, 'ficha-thumb-' + fichaId, 'ficha-thumb-empty-' + fichaId);
+      return;
+    }
+    var chave = fichaId + '_' + Date.now();
+    _cropAbrir(file, function(b64) {
+      return window.salvarFichaFoto(chave, b64).then(function(ok) {
+        if (!ok) { alert2('Não foi possível salvar a foto — tente de novo.', 'error'); return ok; }
+        f.fotosExtras = _fichaFotosExtras(f).concat([chave]);
+        sv('fichas');
+        var box = document.getElementById('ficha-extras-' + fichaId);
+        if (box) {
+          box.insertAdjacentHTML('beforeend', _fichaFotoExtraHTML(fichaId, chave));
+          var img = document.getElementById(_fichaFotoDomId(chave));
+          if (img) img.src = b64;
+        }
+        setTimeout(prox, 300);
+        return ok;
+      });
+    }, null, null);
+  };
+  prox();
+}
+
+function fichaFotoExcluirExtra(fichaId, chave) {
+  var f = (D.fichas || []).find(function(x) { return x.id === fichaId; });
+  if (!f) return;
+  sisDialogo('Excluir esta foto de ' + (f.nome || 'coquetel') + '?', function() {
+    f.fotosExtras = _fichaFotosExtras(f).filter(function(k) { return k !== chave; });
+    sv('fichas');
+    if (typeof window.excluirFichaFoto === 'function') window.excluirFichaFoto(chave);
+    var box = document.getElementById(_fichaFotoDomId(chave) + '-box');
+    if (box) box.remove();
+  }, { ok: 'Excluir' });
+}
+
+// Troca: a escolhida vira a principal e a principal vai pro lugar dela.
+function fichaFotoTornarPrincipal(fichaId, chave) {
+  var f = (D.fichas || []).find(function(x) { return x.id === fichaId; });
+  if (!f || typeof window.buscarFichaFoto !== 'function') return;
+  Promise.all([window.buscarFichaFoto(fichaId), window.buscarFichaFoto(chave)]).then(function(r) {
+    var principal = r[0], escolhida = r[1];
+    if (!escolhida) { alert2('Foto não encontrada.', 'error'); return; }
+    return window.salvarFichaFoto(fichaId, escolhida).then(function(ok) {
+      if (!ok) { alert2('Não foi possível trocar a foto principal.', 'error'); return; }
+      var depois = principal ? window.salvarFichaFoto(chave, principal) : Promise.resolve(true);
+      return depois.then(function() {
+        if (!principal) {
+          f.fotosExtras = _fichaFotosExtras(f).filter(function(k) { return k !== chave; });
+          sv('fichas');
+          if (typeof window.excluirFichaFoto === 'function') window.excluirFichaFoto(chave);
+          var box = document.getElementById(_fichaFotoDomId(chave) + '-box');
+          if (box) box.remove();
+        } else {
+          var img = document.getElementById(_fichaFotoDomId(chave));
+          if (img) img.src = principal;
+        }
+        var t = document.getElementById('ficha-thumb-' + fichaId);
+        if (t) t.src = escolhida;
+        var vazio = document.getElementById('ficha-thumb-empty-' + fichaId);
+        if (vazio) vazio.style.display = 'none';
+        alert2('Foto principal trocada.');
+      });
+    });
+  });
+}
+
+// Foto maior, numa camada por cima da tela (clique fecha).
+function fichaFotoVer(src) {
+  if (!src) return;
+  var el = document.createElement('div');
+  el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:9999;cursor:zoom-out';
+  el.innerHTML = '<img src="' + src + '" style="max-width:90vw;max-height:90vh;border-radius:8px">';
+  el.onclick = function() { el.remove(); };
+  document.body.appendChild(el);
 }
 
 // Busca da aba Fotos dos Coquetéis: só esconde/mostra as linhas já
