@@ -139,6 +139,60 @@ function _pcardMarcacoes(p, coqTexto) {
   };
 }
 
+// Modelo SEM marcação de coquetéis (o dela, 12-14): o fim do documento tem
+// parágrafos vazios já formatados — nome (negrito) e descrição embaixo.
+// Usa esses parágrafos como molde e escreve um par nome/descrição por
+// coquetel no lugar deles. Devolve true se preencheu.
+function _pcardPreencherSemMarcacao(zip, lista) {
+  var f = zip.file('word/document.xml');
+  if (!f) return false;
+  var x = f.asText();
+  var txt = function(p) { return p.replace(/<[^>]+>/g, '').trim(); };
+  var corpoFim = x.lastIndexOf('<w:sectPr');
+  if (corpoFim === -1) corpoFim = x.indexOf('</w:body>');
+  // Só parágrafos de 1º nível (fora de tabela/caixa de texto) antes do fim.
+  var antes = x.slice(0, corpoFim);
+  var re = /<w:p[ >][\s\S]*?<\/w:p>/g, m, paras = [];
+  while ((m = re.exec(antes))) paras.push({ ini: m.index, fim: m.index + m[0].length, xml: m[0] });
+  // Vazios do final (depois do último parágrafo com texto).
+  var k = paras.length - 1;
+  while (k >= 0 && !txt(paras[k].xml) && paras[k].xml.indexOf('<w:drawing') === -1 && paras[k].xml.indexOf('<w:pict') === -1) k--;
+  var vazios = paras.slice(k + 1);
+  if (vazios.length < 2) return false;
+  var negrito = function(p) { return /<w:pPr>[\s\S]*<w:rPr>[\s\S]*<w:b\/>[\s\S]*<\/w:rPr>[\s\S]*<\/w:pPr>/.test(p.xml) || /<w:pStyle w:val="(Ttulo|Titulo|Heading)/i.test(p.xml); };
+  var titulo = function(p) { return /<w:pStyle w:val="(Ttulo|Titulo|Heading)/i.test(p.xml); };
+  var moldeNome, moldeDesc, moldeEspaco = '';
+  // 1º: parágrafo com estilo de Título = nome (cor/tamanho do modelo);
+  // descrição = último vazio sem negrito; espaço = vazio sem negrito entre eles.
+  var iT = vazios.findIndex(titulo);
+  var semNeg = vazios.map(function(p, i) { return i; }).filter(function(i) { return i > iT && !negrito(vazios[i]); });
+  if (iT !== -1 && semNeg.length) {
+    moldeNome = vazios[iT].xml;
+    moldeDesc = vazios[semNeg[semNeg.length - 1]].xml;
+    if (semNeg.length > 1) moldeEspaco = vazios[semNeg[0]].xml;
+    else if (iT > 0) moldeEspaco = vazios[iT - 1].xml;
+  } else {
+    var iNome = -1;
+    for (var i = vazios.length - 2; i >= 0; i--) { if (negrito(vazios[i]) && !negrito(vazios[i + 1])) { iNome = i; break; } }
+    if (iNome === -1) iNome = vazios.length - 2;
+    moldeNome = vazios[iNome].xml; moldeDesc = vazios[iNome + 1].xml;
+    moldeEspaco = iNome > 0 ? vazios[iNome - 1].xml : '';
+  }
+  var esc = function(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var comTexto = function(p, t) {
+    p = p.replace(/\s+w14:(paraId|textId)="[^"]*"/g, '');
+    var rpr = (/<w:pPr>[\s\S]*?(<w:rPr>[\s\S]*?<\/w:rPr>)[\s\S]*?<\/w:pPr>/.exec(p) || [])[1] || '';
+    return t ? p.replace(/<\/w:p>$/, '<w:r>' + rpr + '<w:t xml:space="preserve">' + esc(t) + '</w:t></w:r></w:p>') : p;
+  };
+  var novo = lista.map(function(c, n) {
+    return (n > 0 && moldeEspaco ? comTexto(moldeEspaco, '') : '') + comTexto(moldeNome, c.NOME) + (c.DESCRICAO ? comTexto(moldeDesc, c.DESCRICAO) : '');
+  }).join('');
+  // Fica o 1º vazio (espaço depois do título); o resto vira a lista.
+  var de = vazios[0].fim, ate = vazios[vazios.length - 1].fim;
+  zip.file('word/document.xml', x.slice(0, de) + novo + x.slice(ate));
+  return true;
+}
+
 function gerarCardapioProducao() {
   var p = (D.producoes || []).find(function(x) { return x.id === _pcardProdId; });
   var tpl = D.cardapioTemplateDocx;
@@ -150,6 +204,13 @@ function gerarCardapioProducao() {
   try {
     var zip = new PizZip(Uint8Array.from(atob(tpl.base64), function(c) { return c.charCodeAt(0); }));
     var docXml = (zip.file('word/document.xml') || { asText: function() { return ''; } }).asText().replace(/<[^>]+>/g, '');
+    if (!/COQUETEIS/i.test(docXml)) {
+      if (!_pcardPreencherSemMarcacao(zip, _pcardCoqueteis(coq))) {
+        alert2('Não achei no modelo onde entram os coquetéis. Deixe linhas vazias formatadas no fim do modelo (nome em negrito e descrição embaixo) ou use {{#COQUETEIS}}{{NOME}} {{DESCRICAO}}{{/COQUETEIS}}.', 'error');
+        return;
+      }
+      docXml = zip.file('word/document.xml').asText().replace(/<[^>]+>/g, '');
+    }
     var opts = { paragraphLoop: true, linebreaks: true, nullGetter: function(part) {
       return part && !part.module && part.value ? '[' + part.value + '?]' : '';
     } };
