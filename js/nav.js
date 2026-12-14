@@ -139,6 +139,21 @@ function alert2(msg,t='success'){
   // que apareceu depois, escondendo-o quase na hora.)
   if (t !== 'error') {
     _alertHideTimer = setTimeout(()=>{ el.style.display='none'; _alertHideTimer = null; }, 3000);
+  } else {
+    // 12-14: erro ficava preso na tela. Agora some no próximo clique (no
+    // aviso ou em qualquer lugar) ou sozinho depois de 20 s.
+    el.title = 'Clique para fechar';
+    el.style.cursor = 'pointer';
+    _alertHideTimer = setTimeout(()=>{ el.style.display='none'; _alertHideTimer = null; }, 20000);
+    const desde = Date.now();
+    const fechar = (ev) => {
+      if (ev.target !== el && Date.now() - desde < 800) return; // o próprio clique que gerou o erro
+      document.removeEventListener('pointerdown', fechar, true);
+      if (el.className.indexOf('alert-error') === -1) return; // já trocou por outro aviso
+      el.style.display = 'none';
+      if (_alertHideTimer) { clearTimeout(_alertHideTimer); _alertHideTimer = null; }
+    };
+    document.addEventListener('pointerdown', fechar, true);
   }
 }
 function openM(id){document.getElementById(id).classList.add('open')}

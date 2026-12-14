@@ -134,6 +134,7 @@ function orcAbrirAtualizarContrato(orcId) {
   set('morc-cpf', c.cpf);
   set('morc-endereco', c.endereco);
   set('morc-endereco-evento', c.enderecoEvento || c.local);
+  set('morc-evento-frase', c.eventoFrase);
   set('morc-cerimonia', c.cerimonia);
   set('morc-cerimonia-hora', c.cerimoniaHora);
   set('morc-hora', c.hrInicio);
@@ -193,6 +194,36 @@ function _orcContratoDestiladosSugeridos(orc) {
 // ─── 12-10: cerimônia, copos, bebidas consignadas ───────────────────────────
 
 function _orcContratoNorm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim(); }
+
+// Sugestão da frase do evento (12-14): "no aniversário de 20 anos de Luiza",
+// "no casamento de Ana e João", "no evento Empresa X". É só o começo — ela
+// confere da/do/de na janela.
+function _orcContratoEventoFraseSugerida(orc) {
+  var tipoId = ((orc && orc.calcParams) || {}).tipoEvento || '';
+  var tipo = typeof _propostaTipoLabel === 'function' ? _propostaTipoLabel((orc && orc.calcParams) || {}) : '';
+  var nome = String((orc && orc.nomeCliente) || '').trim();
+  var solicitante = typeof _propostaInfo === 'function' ? _propostaInfo(orc, 'solicitadoPor') : '';
+  if (solicitante) nome = nome.split(/\s+[-–\/|]\s+/).filter(function(p) { return _orcContratoNorm(p) !== _orcContratoNorm(solicitante); }).join(' ').trim();
+  var tudo = _orcContratoNorm(tipoId + ' ' + tipo + ' ' + nome);
+  var limpa = function(s, re) { return s.replace(re, ' ').replace(/\s+[-–\/|]\s+/g, ' ').replace(/\s+/g, ' ').trim(); };
+  var pessoa;
+  if (/casamento|bodas|noivado/.test(tudo)) {
+    pessoa = limpa(nome, /\b(casamento|noivado)\b/gi);
+    var palavra = /bodas/.test(tudo) ? 'nas bodas' : /noivado/.test(tudo) ? 'no noivado' : 'no casamento';
+    return palavra + (pessoa ? ' de ' + _propostaNomeProprio(pessoa) : '');
+  }
+  if (/anivers|\banos\b|debutante/.test(tudo)) {
+    var idade = /(\d{1,3})\s*anos?\b/i.exec(nome);
+    pessoa = limpa(nome, /\b(anivers[aá]rio|niver|festa|\d{1,3}\s*anos?)(?![\wÀ-ú])/gi).replace(/^(de|da|do)\s+/i, '');
+    return 'no aniversário' + (idade ? ' de ' + idade[1] + ' anos' : '') + (pessoa ? ' de ' + _propostaNomeProprio(pessoa) : '');
+  }
+  if (/formatura/.test(tudo)) {
+    pessoa = limpa(nome, /\bformatura\b/gi);
+    return 'na formatura' + (pessoa ? ' de ' + _propostaNomeProprio(pessoa) : '');
+  }
+  var t = typeof _propostaTipoEvento === 'function' ? _propostaTipoEvento(orc) : (tipo + ' ' + nome);
+  return 'no evento ' + t;
+}
 
 function _orcContratoEhCasamento(orc) {
   var p = (orc && orc.calcParams) || {};
@@ -367,6 +398,9 @@ function _orcContratoRender(orc, cfgPlano) {
       '<div style="grid-column:1/-1"><label class="lbl">Endereço residencial *</label><input id="morc-endereco" class="inp" type="text" placeholder="Rua, número, bairro, cidade/UF" style="' + campo + '"></div>' +
 
       secao('Evento') +
+      // Frase do evento com concordância ({{EVENTO_FRASE}}, 12-14).
+      '<div style="grid-column:1/-1"><label class="lbl">Evento (como sai no contrato) *</label><input id="morc-evento-frase" class="inp" type="text" value="' + esc(_orcContratoEventoFraseSugerida(orc)) + '" style="' + campo + '">' +
+        '<div style="font-size:10px;color:var(--text3);margin-top:2px">Entra depois de "atender ' + esc(orc.convidados || 'N') + ' convidados …". Ex.: no aniversário de 50 anos da Ana Luiza / no casamento de Ana e João / na formatura de Pedro. Confira da/do/de.</div></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Endereço do evento *</label><input id="morc-endereco-evento" class="inp" type="text" placeholder="Como deve sair no contrato (ex: Clube do Ipê: Alameda do Ipê Amarelo, 1040…)" style="' + campo + '"></div>' +
       // Casamento: cerimônia na igreja ou no local da festa ({{CERIMONIA_NO_LOCAL}}, 12-10).
       (_orcContratoEhCasamento(orc)
@@ -578,6 +612,7 @@ function orcConfirmarGerarContrato() {
     cpf: _orcFormatarDoc(val('morc-cpf')),
     endereco: val('morc-endereco'),
     enderecoEvento: val('morc-endereco-evento'),
+    eventoFrase: val('morc-evento-frase'),
     hrInicio: val('morc-hora'),
     duracao: val('morc-duracao') ? parseValorBR(val('morc-duracao')) : 0,
     modulos: parseInt(val('morc-modulos'), 10) || 0,
@@ -599,6 +634,7 @@ function orcConfirmarGerarContrato() {
   if (!dados.nome) faltam.push('nome completo');
   if (!dados.cpf) faltam.push('CPF/CNPJ');
   if (!dados.endereco) faltam.push('endereço residencial');
+  if (document.getElementById('morc-evento-frase') && !dados.eventoFrase) faltam.push('evento (como sai no contrato)');
   if (!dados.enderecoEvento) faltam.push('endereço do evento');
   if (!dados.hrInicio) faltam.push('horário de início');
   if (!(dados.duracao > 0)) faltam.push('duração do bar');
@@ -650,6 +686,7 @@ function orcConfirmarGerarContrato() {
       bebidasCliente: dados.bebidasPor === 'cliente' ? 'Bebidas fornecidas pelo cliente' : '',
       horaExtra: fmt(dados.horaExtra), horaExtraNum: dados.horaExtra, convExtra: dados.convExtra,
       coqueteisTexto: dados.coqueteis, destiladosTexto: dados.destilados, duracaoHoras: dados.duracao,
+      eventoFrase: dados.eventoFrase || '',
       cerimonia: dados.cerimonia || '', cerimoniaHora: dados.cerimoniaHora || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
       proposta: orc.numeroProposta || '',
       pacote: dados.pacote, vencRestante: dados.vencRestante || '', modulos: dados.modulos,
@@ -698,6 +735,7 @@ function _orcContratoGravarAtualizacao(orc, c, dados, info, valor) {
     bebidasCliente: dados.bebidasPor === 'cliente' ? 'Bebidas fornecidas pelo cliente' : '',
     horaExtra: fmt(dados.horaExtra), horaExtraNum: dados.horaExtra, convExtra: dados.convExtra,
     coqueteisTexto: dados.coqueteis, destiladosTexto: dados.destilados, duracaoHoras: dados.duracao,
+    eventoFrase: dados.eventoFrase || '',
     cerimonia: dados.cerimonia || '', cerimoniaHora: dados.cerimoniaHora || '', coposTexto: dados.coposTexto || '', consignadasTexto: dados.consignadasTexto || '',
     pacote: dados.pacote, vencRestante: dados.vencRestante || '', modulos: dados.modulos,
     valorBruto: dados.valorBruto, desconto: dados.desconto, descontoTexto: dados.descontoTexto,
@@ -750,6 +788,7 @@ function orcBaixarContrato(orcId) {
     modulos: c.modulos || 0, horaExtra: Number(c.horaExtraNum) || 0, convExtra: Number(c.convExtra) || 0,
     equipeTexto: (c.equipeTexto || '').split(' · ').join('\n'),
     coqueteis: c.coqueteisTexto || c.cardapio || '', destilados: c.destiladosTexto || c.bebidasRomero || '',
+    eventoFrase: c.eventoFrase || _orcContratoEventoFraseSugerida(orc),
     cerimonia: c.cerimonia || '', cerimoniaHora: c.cerimoniaHora || '', coposTexto: c.coposTexto != null ? c.coposTexto : _orcContratoCoposSugeridos(orc),
     consignadasTexto: c.consignadasTexto != null ? c.consignadasTexto : ((c.bebidasPor === 'consignadas') ? _orcContratoConsignadasSugeridas(orc) : ''),
     vencRestante: c.vencRestante || '',
@@ -803,11 +842,15 @@ function _orcContratoMarcacoes(info) {
   var linhas = function(t) { return String(t || '').split('\n').map(function(l) { return l.trim(); }).filter(Boolean); };
   return {
     CONTRATANTE: dados.nome, NOME_CLIENTE: dados.nome, CLIENTE: dados.nome,
+    CONTRATANTE_MAIUSCULO: String(dados.nome || "").toLocaleUpperCase("pt-BR"),
     CPF: dados.cpf, CNPJ: dados.cpf, CPF_CNPJ: dados.cpf, DOCUMENTO: dados.cpf,
     ENDERECO: dados.endereco,
     PACOTE: dados.pacote === 'completo' ? 'Pacote Completo' : 'Pacote Essencial',
     NUMERO_PROPOSTA: orc.numeroProposta || '',
     TIPO_EVENTO: info.tipo,
+    // 12-14: frase do evento com concordância ("no aniversário de 20 anos da Luiza"),
+    // digitada na janela — entra no lugar de "em um {{TIPO_EVENTO}}" do modelo.
+    EVENTO_FRASE: dados.eventoFrase || ("em um " + info.tipo),
     DATA_EVENTO: fd(orc.dataEvento), DIA_FESTA: fd(orc.dataEvento),
     DATA_EVENTO_EXTENSO: dt ? dt.toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '',
     DATA_ASSINATURA: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }),
@@ -887,7 +930,10 @@ function _orcContratoBaixarDocx(info) {
   if (!tpl) { alert2('Nenhum modelo de contrato importado para esse tipo de bebida.', 'error'); return false; }
   try {
     var zip = new PizZip(Uint8Array.from(atob(tpl.base64), function(c) { return c.charCodeAt(0); }));
-    _orcContratoAjustarModelo(zip);
+    _orcContratoAjustarModelo(zip, {
+      semCerimonia: !info.dados.cerimonia,
+      cnpj: String(info.dados.cpf || "").replace(/\D/g, "").length === 14,
+    });
     // Modelo com {{MARCAÇÃO}} ou {MARCAÇÃO} (como o da proposta).
     var docXml = (zip.file('word/document.xml') || { asText: function() { return ''; } }).asText().replace(/<[^>]+>/g, '');
     var opts = { paragraphLoop: true, linebreaks: true, nullGetter: function(part) {
@@ -934,7 +980,7 @@ function _orcContratoBaixarDocx(info) {
 //  - "{{MODULOS}} modulos" → "{{MODULOS}}" (a marcação já diz "módulos") e
 //    sem o espaçamento entre letras;
 //  - assinaturas e a frase antes da tabela não ficam separadas por quebra de página.
-function _orcContratoAjustarModelo(zip) {
+function _orcContratoAjustarModelo(zip, opcoes) {
   try {
     var f = zip.file('word/document.xml');
     if (!f) return;
@@ -1054,6 +1100,92 @@ function _orcContratoAjustarModelo(zip) {
       }
       x = troca(x, p, np);
     });
+    // "{{MODULOS}}(1,20m cada)" → "2 (dois) módulos (1,20m cada)": espaço depois.
+    paras().forEach(function(p) {
+      var t = p.replace(/<[^>]+>/g, '');
+      var i = t.indexOf('{{MODULOS}}');
+      if (i === -1 || !/^[(\wÀ-ú]/.test(t.charAt(i + 11))) return;
+      var j = posXml(p, i + 11);
+      if (j !== -1) x = troca(x, p, p.slice(0, j) + ' ' + p.slice(j));
+    });
+
+    // Troca `len` letras do texto a partir de `ini` por `novo` (mesmo que
+    // estejam espalhadas em vários runs do Word).
+    var editar = function(np, ini, len, novo) {
+      for (var k = len - 1; k >= 0; k--) {
+        var j = posXml(np, ini + k);
+        if (j === -1) return np;
+        np = np.slice(0, j) + (k === 0 ? novo : '') + np.slice(j + 1);
+      }
+      if (!len && novo) { var j0 = posXml(np, ini); if (j0 !== -1) np = np.slice(0, j0) + novo + np.slice(j0); }
+      return np;
+    };
+    var tx = function(p) { return p.replace(/<[^>]+>/g, ''); };
+    var opc = opcoes || {};
+
+    // 5) "em um {{TIPO_EVENTO}}" → {{EVENTO_FRASE}} ("no aniversário de 20
+    //    anos da Luiza", digitado na janela) — 12-14.
+    paras().forEach(function(p) {
+      var mm = /em uma?\s+\{\{TIPO_EVENTO\}\}/i.exec(tx(p));
+      if (!mm) return;
+      var np = editar(p, mm.index, mm[0].length, '{{EVENTO_FRASE}}');
+      if (tx(np).indexOf('{{EVENTO_FRASE}}') !== -1) x = troca(x, p, np);
+    });
+
+    // 6) "{{VALOR_SINAL}} ({{VALOR_SINAL_EXTENSO}})": o valor já sai com o
+    //    extenso — tira o extenso repetido.
+    paras().forEach(function(p) {
+      var np = p, guarda = 0, mm;
+      while (guarda++ < 10 && (mm = /\{\{(VALOR_[A-Z_]+?)\}\}(\s*\(\s*\{\{\1_EXTENSO\}\}\s*\))/.exec(tx(np)))) {
+        np = editar(np, mm.index + mm[0].length - mm[2].length, mm[2].length, '');
+      }
+      if (np !== p) x = troca(x, p, np);
+    });
+
+    // 7) Cerimônia: sem cerimônia, a marcação some junto com uma quebra de
+    //    linha (não fica linha em branco antes de "Início da festa"); com
+    //    cerimônia, garante que ela fica numa linha própria.
+    paras().forEach(function(p) {
+      if (tx(p).indexOf('{{CERIMONIA_NO_LOCAL}}') === -1) return;
+      // Texto com as quebras: cada <w:br/> conta como "\n".
+      var mapa = [], dentro = false, t2 = '';
+      for (var j = 0; j < p.length; j++) {
+        if (p.charAt(j) === '<') {
+          var fim = p.indexOf('>', j);
+          if (/^<w:br\s*\/>$/.test(p.slice(j, fim + 1))) { mapa.push({ pos: j, len: fim + 1 - j }); t2 += '\n'; }
+          j = fim; continue;
+        }
+        mapa.push({ pos: j, len: 1 }); t2 += p.charAt(j);
+      }
+      var i0 = t2.indexOf('{{CERIMONIA_NO_LOCAL}}');
+      var i1 = i0 + '{{CERIMONIA_NO_LOCAL}}'.length;
+      var brAntes = t2.charAt(i0 - 1) === '\n', brDepois = t2.charAt(i1) === '\n';
+      var np = p;
+      var tira = function(idx) { var m = mapa[idx]; np = np.slice(0, m.pos) + np.slice(m.pos + m.len); };
+      var poe = function(idx, s) { var m = mapa[idx]; np = np.slice(0, m.pos) + s + np.slice(m.pos); };
+      var quebra = '</w:t><w:br/><w:t xml:space="preserve">';
+      if (opc.semCerimonia) {
+        // De trás pra frente, pra não mexer nas posições já mapeadas.
+        if (brDepois) tira(i1);
+        for (var k = i1 - 1; k >= i0; k--) tira(k);
+        if (!brDepois && brAntes) tira(i0 - 1);
+      } else {
+        if (!brDepois && i1 < mapa.length && mapa[i1].len === 1) poe(i1, quebra);
+        if (!brAntes) poe(i0, quebra);
+      }
+      if (np !== p) x = troca(x, p, np);
+    });
+
+    // 8) CNPJ: "portadora do CPF nº {{CPF}}" / "CPF: {{CPF}}" → CNPJ.
+    if (opc.cnpj) {
+      paras().forEach(function(p) {
+        var np = p, guarda = 0, mm;
+        while (guarda++ < 5 && (mm = /\bCPF(\s*(?:n[ºo°]\.?|:)?\s*\{\{(?:CPF|CNPJ|CPF_CNPJ|DOCUMENTO)\}\})/.exec(tx(np)))) {
+          np = editar(np, mm.index, 3, 'CNPJ');
+        }
+        if (np !== p) x = troca(x, p, np);
+      });
+    }
 
     // 4) Assinaturas: de "Por estarem combinados" até a linha da CONTRATADA.
     var ps = paras();
@@ -1066,6 +1198,34 @@ function _orcContratoAjustarModelo(zip) {
       var ip = -1;
       x = x.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function(p) { ip++; return ip >= a && ip < b ? prender(p) : p; });
     }
+    // 9) Nome do contratante em maiúsculas nas assinaturas (como o da
+    //    CONTRATADA) — 12-14.
+    if (a !== -1) {
+      var ip2 = -1;
+      x = x.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, function(p) {
+        ip2++;
+        if (ip2 < a) return p;
+        var mm = /\{\{(CONTRATANTE|NOME_CLIENTE|CLIENTE)\}\}/.exec(tx(p));
+        if (!mm) return p;
+        return editar(p, mm.index, mm[0].length, '{{CONTRATANTE_MAIUSCULO}}');
+      });
+    }
+
+    // 10) Quebra de seção "próxima página" no meio do texto (veio do modelo):
+    //     deixava o resto da página em branco. Vira contínua; a última seção
+    //     (fim do documento) não muda.
+    paras().forEach(function(p) {
+      if (p.indexOf('<w:sectPr') === -1) return;
+      var np = p.replace(/<w:sectPr([^>]*)>([\s\S]*?)<\/w:sectPr>/, function(m, attrs, corpo) {
+        if (/<w:type w:val="(continuous|nextColumn)"\/>/.test(corpo)) return m;
+        corpo = corpo.replace(/<w:type [^>]*\/>/, '');
+        // <w:type> vem depois das referências de cabeçalho/rodapé e notas.
+        var ref = corpo.match(/^(?:<w:(?:headerReference|footerReference)[^>]*\/>|<w:(footnotePr|endnotePr)>[\s\S]*?<\/w:\1>)*/);
+        var pre = ref ? ref[0] : '';
+        return '<w:sectPr' + attrs + '>' + pre + '<w:type w:val="continuous"/>' + corpo.slice(pre.length) + '</w:sectPr>';
+      });
+      if (np !== p) x = troca(x, p, np);
+    });
     zip.file('word/document.xml', x);
   } catch (e) { console.warn('_orcContratoAjustarModelo', e); }
 }
