@@ -204,7 +204,9 @@ function gerarCardapioProducao() {
   try {
     var zip = new PizZip(Uint8Array.from(atob(tpl.base64), function(c) { return c.charCodeAt(0); }));
     var docXml = (zip.file('word/document.xml') || { asText: function() { return ''; } }).asText().replace(/<[^>]+>/g, '');
-    if (!/COQUETEIS/i.test(docXml)) {
+    // Só marcação de verdade ({{#COQUETEIS}}, {COQUETEIS_TEXTO}…) — a palavra
+    // solta aparece no e-mail do modelo (romerocoqueteis.com) e enganava (12-14).
+    if (!/\{\{?\s*[#^\/]?\s*COQUETEIS(_LISTA|_TEXTO)?\s*\}/.test(docXml)) {
       if (!_pcardPreencherSemMarcacao(zip, _pcardCoqueteis(coq))) {
         alert2('Não achei no modelo onde entram os coquetéis. Deixe linhas vazias formatadas no fim do modelo (nome em negrito e descrição embaixo) ou use {{#COQUETEIS}}{{NOME}} {{DESCRICAO}}{{/COQUETEIS}}.', 'error');
         return;
