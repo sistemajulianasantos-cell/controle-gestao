@@ -111,9 +111,9 @@ function rFormProducao() {
             </select>
           </div>
           <div><label class="lbl">CHEGADA DA EQUIPE</label><input class="inp" id="pf-chegada" type="time"></div>
-          <div><label class="lbl">HORÁRIO INÍCIO</label><input class="inp" id="pf-hrini" type="time"></div>
+          <div><label class="lbl">HORÁRIO INÍCIO</label><input class="inp" id="pf-hrini" type="time" onfocus="this.dataset.ant=this.value" onchange="_pfChegadaAuto(this)"></div>
           <div><label class="lbl">HORÁRIO FIM</label><input class="inp" id="pf-hrfim" type="time"></div>
-          <div><label class="lbl">DURAÇÃO (h)</label><input class="inp" id="pf-duracao" type="number" placeholder="8"></div>
+          <div><label class="lbl">DURAÇÃO (h)</label><input class="inp" id="pf-duracao" type="number" step="0.5" placeholder="—"></div>
           <div><label class="lbl">HORA EXTRA (R$)</label><input class="inp" id="pf-horaextra" type="text" placeholder="—"></div>
           <div style="grid-column:1/-1"><label class="lbl">EQUIPE (uma por linha: qtd CARGO)</label>
             <textarea class="inp" id="pf-equipe" rows="4" placeholder="Ex:&#10;1 COORDENADOR&#10;6 BARTENDER&#10;2 BARBACK&#10;1 COPEIRO" style="font-size:12px;resize:vertical"></textarea>
@@ -161,7 +161,7 @@ function puxarContrato() {
   if (tSel && c.transporte) tSel.value = (c.transporte||'').includes('Romero') ? 'Por conta da Romero' : 'Por conta do colaborador';
   set('pf-hrini', c.hrInicio||'');
   set('pf-hrfim', c.hrFim||'');
-  set('pf-duracao', c.duracao||'');
+  set('pf-duracao', prodDuracaoNum(c)); set('pf-chegada', prodChegadaPadrao(c.hrInicio));
   set('pf-horaextra', c.horaExtra||'');
   // Equipe do contrato
   if (c.equipe && Array.isArray(c.equipe)) {
@@ -209,7 +209,7 @@ function prodCarregarContrato() {
   set('pf-local', c.local);
   set('pf-hrini', c.hrInicio);
   set('pf-hrfim', c.hrFim);
-  set('pf-duracao', c.duracao||'');
+  set('pf-duracao', prodDuracaoNum(c)); set('pf-chegada', prodChegadaPadrao(c.hrInicio));
   set('pf-horaextra', c.horaExtra||'');
   set('pf-bebidas-cons', c.bebidasConsignadas||'');
   set('pf-cli', c.bebidasCliente||'');
@@ -335,8 +335,8 @@ function editarProducaoModal(id) {
     set('pf-pecas',p.pecas); set('pf-cerimonial',p.cerimonial); set('pf-decorador',p.decorador);
     set('pf-buffet',p.buffet); set('pf-layout',p.layout);
     const peSel=document.getElementById('pf-pontoenergia'); if(peSel&&p.pontoEnergia) peSel.value=p.pontoEnergia;
-    set('pf-chegada',p.hrChegadaEquipe); set('pf-hrini',p.hrInicio); set('pf-hrfim',p.hrFim);
-    set('pf-duracao',p.duracao); set('pf-horaextra',p.horaExtra);
+    set('pf-chegada',prodChegada(p)); set('pf-hrini',p.hrInicio); set('pf-hrfim',p.hrFim);
+    set('pf-duracao',prodDuracaoNum(p)); set('pf-horaextra',p.horaExtra);
     set('pf-equipe',(p.equipe||[]).map(e=>e.qtd+' '+e.cargo).join('\n'));
     set('pf-cons',p.bebidasConsignadas); set('pf-cli',p.bebidasCliente);
     set('pf-romero',p.bebidasRomero); set('pf-cardapio',p.cardapio); set('pf-obs',p.obs);
@@ -365,3 +365,13 @@ function excluirProducao(id) {
 }
 
 // ═══════════════════════════════════════════════════════
+
+// 12-14: chegada da equipe acompanha o início (3h antes) enquanto não foi
+// trocada à mão (vazia ou igual à sugestão do início anterior).
+function _pfChegadaAuto(ini) {
+  var ch = document.getElementById('pf-chegada');
+  if (!ch) return;
+  var ant = ini.dataset.ant || '';
+  if (!ch.value || ch.value === prodChegadaPadrao(ant)) ch.value = prodChegadaPadrao(ini.value);
+  ini.dataset.ant = ini.value;
+}

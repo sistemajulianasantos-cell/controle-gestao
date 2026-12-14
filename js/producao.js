@@ -1,6 +1,27 @@
 ﻿// ─── PRODUÇÃO ──────────────────────────────────────────
 // ═══════════════════════════════════════════════════════
 
+// 12-14: duração em número (o contrato guarda "4 horas" em c.duracao e o
+// número em c.duracaoHoras) e chegada da equipe = 3h antes do início.
+function prodDuracaoNum(p) {
+  if (!p) return '';
+  if (Number(p.duracaoHoras) > 0) return String(p.duracaoHoras);
+  var m = /(\d+(?:[.,]\d+)?)/.exec(String(p.duracao || ''));
+  if (m) return m[1].replace(',', '.');
+  var a = /^(\d{1,2}):(\d{2})/.exec(p.hrInicio || ''), b = /^(\d{1,2}):(\d{2})/.exec(p.hrFim || '');
+  if (!a || !b) return '';
+  var min = (b[1] * 60 + +b[2]) - (a[1] * 60 + +a[2]);
+  if (min <= 0) min += 24 * 60;
+  return String(Math.round(min / 6) / 10);
+}
+function prodChegadaPadrao(hrInicio) {
+  var m = /^(\d{1,2}):(\d{2})/.exec(hrInicio || '');
+  if (!m) return '';
+  var min = ((m[1] * 60 + +m[2] - 180) % 1440 + 1440) % 1440;
+  return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');
+}
+function prodChegada(p) { return (p && p.hrChegadaEquipe) || prodChegadaPadrao(p && p.hrInicio); }
+
 function setProdView(v) {
   ['lista','manual'].forEach(k => {
     const el = document.getElementById('prodview-'+k);
@@ -83,8 +104,8 @@ function rProducoes() {
             <option ${p.pontoEnergia==='NAO'?'selected':''} value="NAO">NÃO</option>
           </select>
         </div>
-        <div><label class="lbl">HORÁRIO CHEGADA DA EQUIPE</label><input class="inp" type="time" value="${p.hrChegadaEquipe||''}" onchange="editarProducao('${p.id}','hrChegadaEquipe',this.value)"></div>
-        <div><label class="lbl">HORÁRIO FESTA</label><div style="color:var(--text);font-size:13px">${p.hrInicio||'—'} às ${p.hrFim||'—'} ${p.duracao?'· '+p.duracao:''}</div></div>
+        <div><label class="lbl">HORÁRIO CHEGADA DA EQUIPE</label><input class="inp" type="time" value="${prodChegada(p)}" onchange="editarProducao('${p.id}','hrChegadaEquipe',this.value)"></div>
+        <div><label class="lbl">HORÁRIO FESTA</label><div style="color:var(--text);font-size:13px">${p.hrInicio||'—'} às ${p.hrFim||'—'} ${prodDuracaoNum(p)?'· '+prodDuracaoNum(p).replace('.',',')+'h':''}</div></div>
         <div><label class="lbl">HORA EXTRA (valor)</label><div style="color:var(--text);font-size:13px">${p.horaExtra?'R$ '+p.horaExtra:'—'}</div></div>
 
         <div style="grid-column:1/-1"><label class="lbl">EQUIPE</label>
@@ -125,7 +146,7 @@ async function gerarFolhaProducao(id) {
   };
 
   const hrFesta = (p.hrInicio && p.hrFim)
-    ? `${p.hrInicio} ÀS ${p.hrFim}${p.duracao ? ' (' + p.duracao + 'H DE FESTA)' : ''}`
+    ? `${p.hrInicio} ÀS ${p.hrFim}${prodDuracaoNum(p) ? ' (' + prodDuracaoNum(p).replace('.',',') + 'H DE FESTA)' : ''}`
     : '—';
 
   const horaExtra = p.horaExtra
@@ -179,7 +200,7 @@ async function gerarFolhaProducao(id) {
     ${lin('BUFFET', (p.buffet||'').toUpperCase() || '—')}
     ${lin('LAYOUT', (p.layout||'').toUpperCase() || '—')}
     ${lin('PONTO DE ENERGIA', (p.pontoEnergia||'NÃO').toUpperCase())}
-    ${lin('HORÁRIO CHEGADA DA EQUIPE', p.hrChegadaEquipe || '—')}
+    ${lin('HORÁRIO CHEGADA DA EQUIPE', prodChegada(p) || '—')}
     ${lin('HORÁRIO FESTA', hrFesta)}
     ${lin('HORA EXTRA', horaExtra)}
     <p class="sec">EQUIPE:</p>

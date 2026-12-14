@@ -735,7 +735,7 @@ function registrarFichaProducao(c) {
     transporte:   c.transporte||'',
     hrInicio:     c.hrInicio||'',
     hrFim:        c.hrFim||'',
-    duracao:      c.duracao||'',
+    duracao:      (typeof prodDuracaoNum === 'function' ? prodDuracaoNum(c) : '') || c.duracao || '',
     equipe:       c.equipe||[],
     equipeTexto:  c.equipeTexto||'',
     horaExtra:    c.horaExtra||'',
@@ -745,7 +745,7 @@ function registrarFichaProducao(c) {
     obs:          c.obs||'',
     // Campos manuais (editáveis depois)
     pecas:'', cerimonial:'', decorador:'', buffet:'', layout:'',
-    pontoEnergia:'', hrChegadaEquipe:'',
+    pontoEnergia:'', hrChegadaEquipe: typeof prodChegadaPadrao === 'function' ? prodChegadaPadrao(c.hrInicio) : '',
     criadoEm: new Date().toISOString()
   });
   sv('producoes');

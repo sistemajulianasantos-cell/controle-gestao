@@ -753,6 +753,10 @@ function _orcContratoGravarAtualizacao(orc, c, dados, info, valor) {
   (D.producoes || []).forEach(function(p) {
     if (p.contratoId !== c.id) return;
     p.cardapio = c.cardapio; p.bebidasRomero = c.bebidasRomero; p.bebidasCliente = c.bebidasCliente; p.horaExtra = c.horaExtra;
+    // 12-14: horário e duração também; chegada segue 3h antes se não foi trocada à mão.
+    if (typeof prodChegadaPadrao === 'function' && (!p.hrChegadaEquipe || p.hrChegadaEquipe === prodChegadaPadrao(p.hrInicio))) p.hrChegadaEquipe = prodChegadaPadrao(c.hrInicio);
+    p.hrInicio = c.hrInicio || p.hrInicio; p.hrFim = c.hrFim || p.hrFim;
+    if (typeof prodDuracaoNum === 'function') p.duracao = prodDuracaoNum(c) || p.duracao;
   });
   sv('contratos'); sv('producoes'); sv('orcamentos');
   closeM('morc-contrato');
