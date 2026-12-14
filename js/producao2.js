@@ -2,13 +2,14 @@
 // ═══════════════════════════════════════════════════════
 
 function setProdView(v) {
-  ['lista','nova','fechamento'].forEach(k => {
+  ['lista','nova','fechamento','cardapio'].forEach(k => {
     const el = document.getElementById('prodview-' + k);
     if (el) el.style.display = v === k ? '' : 'none';
   });
   if (v === 'lista') rProducoes();
   if (v === 'nova')  rFormProducao();
   if (v === 'fechamento' && typeof rFechamentoProducao === 'function') rFechamentoProducao();
+  if (v === 'cardapio' && typeof rCardapioProducao === 'function') rCardapioProducao();
 }
 
 function parsearTextoProducao(txt) {
@@ -303,6 +304,7 @@ function rProducoes() {
         <span class="sec-title">🎉 ${p.evento||p.cliente||'—'}</span>
         <span style="color:var(--text3);font-size:12px">${fd(p.data)||''}</span>
         <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="btn-sm" style="background:var(--blue)" onclick="abrirCardapioProducao('${p.id}')">Cardápio</button>
           <button class="btn-sm" style="background:var(--blue)" onclick="abrirFechamentoProducao('${p.id}')">Fechamento</button>
           <button class="btn-sm" style="background:var(--green)" onclick="editarProducaoModal('${p.id}')">✏️ Editar</button>
           <button class="btn-sm btn-red" onclick="excluirProducao('${p.id}')">Excluir</button>
