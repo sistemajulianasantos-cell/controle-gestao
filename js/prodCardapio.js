@@ -39,7 +39,10 @@ function _pcardCoqueteis(texto) {
       var f = _propostaFichaDoCoquetel(nome);
       if (f && f.descricao) desc = String(f.descricao).split('\n')[0].trim();
     }
-    return { NOME: nome, NOME_MAIUSCULO: nome.toLocaleUpperCase('pt-BR'), DESCRICAO: desc };
+    // 12-14: nome só com a 1ª letra maiúscula ("Moscow mule"), descrição toda minúscula.
+    var baixa = nome.toLocaleLowerCase('pt-BR');
+    var nomeFrase = baixa.charAt(0).toLocaleUpperCase('pt-BR') + baixa.slice(1);
+    return { NOME: nomeFrase, NOME_MAIUSCULO: nome.toLocaleUpperCase('pt-BR'), DESCRICAO: desc.toLocaleLowerCase('pt-BR') };
   });
 }
 
