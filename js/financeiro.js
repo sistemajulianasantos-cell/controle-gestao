@@ -1291,6 +1291,22 @@ function _finAgruparEventos(fin) {
 }
 
 // ── Vista Sintética ───────────────────────────────────────────────────────────
+// Filtro por situação no Resumo por evento (pedido 12-14). Cada evento cai
+// numa situação só: atrasado (alguma parcela vencida) > pendente (falta
+// receber) > pago. "Com pendência" = algo esperando decisão/conferência.
+let _finFiltroSit = '';
+function finFiltrarSituacao(s) { _finFiltroSit = s; rFinanceiroSintetico(); }
+function _finRenderFiltroSit(cont) {
+  const el = document.getElementById('fins-filtro-sit');
+  if (!el) return;
+  const ops = [['', 'Todos', 'var(--text)'], ['atrasado', 'Atrasado', 'var(--red)'], ['pendente', 'Pendente', 'var(--amber)'],
+    ['pago', 'Pago', 'var(--green)'], ['pendencia', 'Com pendência', 'var(--amber)'], ['semParcelas', 'Sem parcelas', 'var(--text3)']];
+  el.innerHTML = ops.filter(o => !o[0] || o[0] === _finFiltroSit || cont[o[0]]).map(([k, txt, cor]) => {
+    const on = _finFiltroSit === k;
+    return `<button class="btn-sm" onclick="finFiltrarSituacao('${k}')" style="${on ? 'background:' + cor + ';color:var(--bg);border:1px solid ' + cor : 'background:var(--bg3);color:' + cor + ';border:1px solid var(--border2)'};font-weight:600">${txt} (${k ? cont[k] || 0 : cont.todos})</button>`;
+  }).join('');
+}
+
 function rFinanceiroSintetico() {
   _finAbsorverExcedentesTodos();
   const fin  = D.financeiro || [];
@@ -1319,6 +1335,9 @@ function rFinanceiroSintetico() {
 
   const linhas = Object.values(grupos).concat(semParcelas).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
 
+  const contSit = { todos: 0 };
+  const somaSit = k => { contSit[k] = (contSit[k] || 0) + 1; };
+  _finRenderFiltroSit(contSit);
   if (!linhas.length) {
     tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text2);padding:24px">Nenhum lançamento encontrado</td></tr>';
     return;
@@ -1329,7 +1348,11 @@ function rFinanceiroSintetico() {
   const idsSemParcelas = {};
   semParcelas.forEach(x => { idsSemParcelas[x.contrato.id] = true; });
   linhas.forEach(g => {
-    if (g.semParcelas) { tbody.appendChild(_finLinhaSemParcelas(g.contrato)); return; }
+    if (g.semParcelas) {
+      contSit.todos++; somaSit('semParcelas');
+      if (!_finFiltroSit || _finFiltroSit === 'semParcelas') tbody.appendChild(_finLinhaSemParcelas(g.contrato));
+      return;
+    }
     // Contrato com parcelas todas zeradas já aparece na linha de valor integral.
     const cg = _finContratoDoGrupo(g);
     if (cg && idsSemParcelas[cg.id]) return;
@@ -1391,6 +1414,12 @@ function rFinanceiroSintetico() {
     // (ex.: pagamento menor aprovado como valor final, parcelas somando menos).
     const aReceber = todas.filter(p => p.status !== 'pago').reduce((s, p) => s + (Number(p.valorNum) || 0), 0);
     const abaixo = Math.round((total - recebido - aReceber) * 100) / 100;
+    // Situação do evento pro filtro de botões.
+    const sitEv = temAtras ? 'atrasado' : (todoPago ? 'pago' : 'pendente');
+    const comPendencia = algumaPendencia || todas.some(p => p && (p.aprovacaoPendente || (p.excedente && p.excedente.status === 'pendente')));
+    contSit.todos++; somaSit(sitEv); if (comPendencia) somaSit('pendencia');
+    if (_finFiltroSit && _finFiltroSit !== sitEv && !(_finFiltroSit === 'pendencia' && comPendencia)) return;
+
     const recebidoHTML = recebido > 0
       ? `<div style="font-size:10px;font-weight:600;color:var(--text3);margin-top:2px">recebido ${fR(recebido)}</div>`
       : '';
@@ -1444,6 +1473,8 @@ function rFinanceiroSintetico() {
       tbody.appendChild(trDet);
     }
   });
+  _finRenderFiltroSit(contSit);
+  if (!tbody.children.length) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text2);padding:24px">Nenhum evento nesta situação no período</td></tr>';
 }
 
 // Lista detalhada das parcelas de um contrato (aberta ao tocar na linha) —
