@@ -1292,14 +1292,14 @@ function _finAgruparEventos(fin) {
 
 // ── Vista Sintética ───────────────────────────────────────────────────────────
 // Filtro por situação no Resumo por evento (pedido 12-14). Cada evento cai
-// numa situação só: atrasado (alguma parcela vencida) > pendente (falta
-// receber) > pago. "Com pendência" = algo esperando decisão/conferência.
+// numa situação só: atrasado (alguma parcela vencida) > vence hoje > a vencer
+// (falta receber, dentro do prazo) > pago. "Com pendência" = algo esperando decisão/conferência.
 let _finFiltroSit = '';
 function finFiltrarSituacao(s) { _finFiltroSit = s; rFinanceiroSintetico(); }
 function _finRenderFiltroSit(cont) {
   const el = document.getElementById('fins-filtro-sit');
   if (!el) return;
-  const ops = [['', 'Todos', 'var(--text)'], ['atrasado', 'Atrasado', 'var(--red)'], ['pendente', 'Pendente', 'var(--amber)'],
+  const ops = [['', 'Todos', 'var(--text)'], ['atrasado', 'Atrasado', 'var(--red)'], ['hoje', 'Vence hoje', 'var(--amber)'], ['avencer', 'A vencer', 'var(--blue)'],
     ['pago', 'Pago', 'var(--green)'], ['pendencia', 'Com pendência', 'var(--amber)'], ['semParcelas', 'Sem parcelas', 'var(--text3)']];
   el.innerHTML = ops.filter(o => !o[0] || o[0] === _finFiltroSit || cont[o[0]]).map(([k, txt, cor]) => {
     const on = _finFiltroSit === k;
@@ -1415,7 +1415,8 @@ function rFinanceiroSintetico() {
     const aReceber = todas.filter(p => p.status !== 'pago').reduce((s, p) => s + (Number(p.valorNum) || 0), 0);
     const abaixo = Math.round((total - recebido - aReceber) * 100) / 100;
     // Situação do evento pro filtro de botões.
-    const sitEv = temAtras ? 'atrasado' : (todoPago ? 'pago' : 'pendente');
+    const venceHoje = todas.some(p => p && p.status === 'pendente' && !quitado(p) && _finVencimentoEfetivo(p) === hoje);
+    const sitEv = temAtras ? 'atrasado' : venceHoje ? 'hoje' : (todoPago ? 'pago' : 'avencer');
     const comPendencia = algumaPendencia || todas.some(p => p && (p.aprovacaoPendente || (p.excedente && p.excedente.status === 'pendente')));
     contSit.todos++; somaSit(sitEv); if (comPendencia) somaSit('pendencia');
     if (_finFiltroSit && _finFiltroSit !== sitEv && !(_finFiltroSit === 'pendencia' && comPendencia)) return;
