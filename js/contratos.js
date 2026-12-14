@@ -1127,7 +1127,10 @@ function rContratos() {
       if (dataFim && c.data > dataFim) return false;
     }
     if (busca) {
-      const alvo = `${c.nome||''} ${c.nomeEvento||''}`.toLowerCase();
+      // 12-14: também pelo nº da proposta, CPF/CNPJ, tipo e nome do orçamento
+      // ("20 ANOS LUIZA") — o contrato leva o nome do contratante.
+      const orcC = c.orcamentoId ? (D.orcamentos||[]).find(o => o.id === c.orcamentoId) : null;
+      const alvo = `${c.nome||''} ${c.nomeEvento||''} ${c.proposta||''} ${c.cpf||''} ${c.tipo||''} ${orcC ? (orcC.nomeCliente||'') + ' ' + (orcC.numeroProposta||'') : ''}`.toLowerCase();
       if (!alvo.includes(busca)) return false;
     }
     return true;
@@ -1163,7 +1166,7 @@ function rContratos() {
   [...lista].sort((a,b) => (b.data||'').localeCompare(a.data||'')).forEach(c => {
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td><strong>${c.nome||'—'}</strong></td>
+      <td><strong>${c.nome||'—'}</strong>${(() => { const o = c.orcamentoId ? (D.orcamentos||[]).find(x => x.id === c.orcamentoId) : null; const sub = [c.proposta || (o && o.numeroProposta), o && o.nomeCliente].filter(Boolean).join(' · '); return sub ? `<div style="font-size:11px;color:var(--text3)">${sub}</div>` : ''; })()}</td>
       <td>${c.tipo||'—'}</td>
       <td>${fd(c.data)}</td>
       <td style="text-align:center">${c.convidados||'—'}</td>
