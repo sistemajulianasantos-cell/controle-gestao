@@ -289,6 +289,14 @@ function rFichasFotos() {
 // A principal continua em fichaFoto_<fichaId> (Catálogo, Ficha etc. não
 // mudam). As outras ficam em fichaFoto_<fichaId>_<n>, 1 documento cada; a
 // lista das chaves fica na ficha (f.fotosExtras).
+// Quando entrou a última foto principal (o Catálogo do Sistema de Separação
+// ordena por "Últimas fotos"; as extras já levam a hora na chave).
+function _fichaFotoMarcar(fichaId) {
+  var f = (D.fichas || []).find(function(x) { return x.id === fichaId; });
+  if (!f) return;
+  f.fotoEm = Date.now();
+  sv('fichas');
+}
 function _fichaFotosExtras(f) { return (f && Array.isArray(f.fotosExtras)) ? f.fotosExtras : []; }
 function _fichaFotoDomId(chave) { return 'ficha-extra-' + String(chave).replace(/[^\w-]/g, '_'); }
 
@@ -324,7 +332,7 @@ function fichaAdicionarFotos(inputEl, fichaId) {
     if (!f) return;
     if (!temPrincipal) {
       _cropAbrir(file, function(b64) {
-        return window.salvarFichaFoto(fichaId, b64).then(function(ok) { if (ok) temPrincipal = true; setTimeout(prox, 300); return ok; });
+        return window.salvarFichaFoto(fichaId, b64).then(function(ok) { if (ok) { temPrincipal = true; _fichaFotoMarcar(fichaId); } setTimeout(prox, 300); return ok; });
       }, 'ficha-thumb-' + fichaId, 'ficha-thumb-empty-' + fichaId);
       return;
     }
@@ -427,7 +435,7 @@ function fichaSelecionarFoto(inputEl, fichaId) {
   var file = inputEl.files && inputEl.files[0];
   if (!file) return;
   _cropAbrir(file, function(b64) {
-    return (typeof window.salvarFichaFoto === 'function') ? window.salvarFichaFoto(fichaId, b64) : Promise.resolve();
+    return (typeof window.salvarFichaFoto === 'function') ? window.salvarFichaFoto(fichaId, b64).then(function(ok) { if (ok) _fichaFotoMarcar(fichaId); return ok; }) : Promise.resolve();
   }, 'ficha-thumb-' + fichaId, 'ficha-thumb-empty-' + fichaId);
   inputEl.value = '';
 }
