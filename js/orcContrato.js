@@ -1007,10 +1007,51 @@ function _orcContratoAjustarModelo(zip) {
       if (/\{\{DIA_TERMINO\}\}/.test(txt(np))) x = troca(x, p, np);
     });
 
+    // 2b) Marcação com chave faltando (modelo Bebidas Romero, 12-13):
+    //     "{{MODULOS}modulos" → "{{MODULOS}}modulos"; "{MODULOS}}" → "{{MODULOS}}".
+    //     A chave pode estar em outro trecho (run) do Word: acha a posição no
+    //     texto e insere a chave no ponto certo do XML.
+    var posXml = function(p, alvo) { // índice no XML do caractere de texto nº alvo
+      var n = 0, dentro = false;
+      for (var j = 0; j < p.length; j++) {
+        var c = p.charAt(j);
+        if (c === '<') { dentro = true; continue; }
+        if (c === '>') { dentro = false; continue; }
+        if (dentro) continue;
+        if (n === alvo) return j;
+        n++;
+      }
+      return -1;
+    };
+    paras().forEach(function(p) {
+      var np = p, mudou = false, guarda = 0, m;
+      while (guarda++ < 20) {
+        var t = np.replace(/<[^>]+>/g, '');
+        var re = /\{\{\s*([#\/^]?[A-Za-z_][\w]*)\s*\}(?!\})|(^|[^{])\{\s*([#\/^]?[A-Za-z_][\w]*)\s*\}\}/g;
+        m = re.exec(t);
+        if (!m) break;
+        var j;
+        if (m[1] !== undefined) { j = posXml(np, m.index + m[0].length - 1); if (j === -1) break; np = np.slice(0, j) + '}' + np.slice(j); }
+        else { j = posXml(np, m.index + m[2].length); if (j === -1) break; np = np.slice(0, j) + '{' + np.slice(j); }
+        mudou = true;
+      }
+      if (mudou) x = troca(x, p, np);
+    });
+
     // 3) Módulos.
     paras().forEach(function(p) {
       if (!/\{\{MODULOS\}\}\s*m[oó]dulos/i.test(txt(p))) return;
-      var np = p.replace(/<w:spacing w:val="-?\d+"\/>/g, '').replace(/\{\{MODULOS\}\}\s*m[oó]dulos/i, '{{MODULOS}}');
+      var np = p.replace(/<w:spacing w:val="-?\d+"\/>/g, '');
+      // Tira o " modulos" depois da marcação, mesmo que esteja em outro run.
+      var t = np.replace(/<[^>]+>/g, '');
+      var mm = /\{\{MODULOS\}\}(\s*m[oó]dulos)/i.exec(t);
+      if (mm) {
+        var ini = mm.index + mm[0].length - mm[1].length;
+        for (var k = mm[1].length - 1; k >= 0; k--) {
+          var j = posXml(np, ini + k);
+          if (j !== -1) np = np.slice(0, j) + np.slice(j + 1);
+        }
+      }
       x = troca(x, p, np);
     });
 
