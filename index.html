@@ -668,6 +668,7 @@
         <button class="sort-btn"        id="fv-produtos"   onclick="setFestaView('produtos')">🍾 Produtos consumidos</button>
         <button class="sort-btn"        id="fv-quebras"    onclick="setFestaView('quebras')">🥃 Quebras detalhadas</button>
         <button class="sort-btn"        id="fv-novo"       onclick="setFestaView('novo')">📋 Sem fechamento</button>
+        <button class="sort-btn"        id="fv-cliente"    onclick="setFestaView('cliente')">Fechamento cliente</button>
         <button class="sort-btn"        id="fv-cadastro"   onclick="setFestaView('cadastro')">🗂️ Cadastro</button>
       </div>
       <div id="fview-geral" style="display:none">
@@ -753,6 +754,7 @@
           </table>
         </div>
       </div>
+      <div id="fview-cliente" style="display:none"></div>
       <div id="fview-novo" style="display:none">
         <div class="sec">
           <div class="sec-head" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -2537,7 +2539,7 @@
 <script src="js/selects.js?v=20261117a"></script>
 <script src="js/entradas.js?v=20261117a"></script>
 <script src="js/quebras.js?v=20260804a"></script>
-<script src="js/festas.js?v=20261012e"></script>
+<script src="js/festas.js?v=20261214a"></script>
 <script src="js/relatorio.js?v=20260610z"></script>
 <script src="js/fornecedores.js?v=20261012e"></script>
 <script src="js/nav.js?v=20261214a"></script>
@@ -2564,6 +2566,7 @@
 <script src="js/insumos.js?v=20261125c"></script>
 <script src="js/estoqueSeparacao.js?v=20261207a"></script>
 <script src="js/resultadoEvento.js?v=20261207t"></script>
+<script src="js/fchCliente.js?v=20261214a"></script>
 <script src="js/compraUso.js?v=20261126d"></script>
 <script src="js/estoqueAtual.js?v=20261126a"></script>
 <script src="js/listaCompras.js?v=20261207t"></script>
@@ -2752,7 +2755,7 @@ window.svFirebase = async function(chave) {
       await batch.commit();
     }
 
-    if (chave === 'propostaTemplateDocx' || chave === 'cardapioTemplateDocx' || chave === 'producaoTemplateDocx' || /^contratoTemplate/.test(chave)) {
+    if (chave === 'propostaTemplateDocx' || chave === 'cardapioTemplateDocx' || chave === 'producaoTemplateDocx' || chave === 'fechamentoClienteTemplateDocx' || /^contratoTemplate/.test(chave)) {
       // O .docx do modelo (com fotos) facilmente passa de 1MB, o limite por
       // documento do Firestore — fatia o base64 em vários documentos
       // (propostaTemplateDocx_chunk0, _chunk1, ...) igual ao financeiro por
@@ -3101,7 +3104,7 @@ async function carregarDados() {
     // Modelos do Contrato (Orçamento → Gerar contrato), um por forma de
     // fornecimento das bebidas (cliente/consignadas/Romero, 10-23), fatiados do
     // mesmo jeito. Os por pacote e o único antigo (10-22) ficam de reserva.
-    ['contratoTemplateBebCliente', 'contratoTemplateBebConsignadas', 'contratoTemplateBebRomero', 'contratoTemplateEssencial', 'contratoTemplateCompleto', 'contratoTemplateDocx', 'cardapioTemplateDocx', 'producaoTemplateDocx'].forEach(k => {
+    ['contratoTemplateBebCliente', 'contratoTemplateBebConsignadas', 'contratoTemplateBebRomero', 'contratoTemplateEssencial', 'contratoTemplateCompleto', 'contratoTemplateDocx', 'cardapioTemplateDocx', 'producaoTemplateDocx', 'fechamentoClienteTemplateDocx'].forEach(k => {
       const meta = r[k + '_meta'];
       if (meta && meta.totalChunks) {
         let base64 = '';

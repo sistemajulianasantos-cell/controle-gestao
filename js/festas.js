@@ -109,7 +109,7 @@ function _qbrPorEvento(){
 }
 function setFestaView(v){
   if(v==='geral')v='fechamento'; // "Todos os eventos" removido — redireciona para Fechamentos
-  ['produtos','quebras','fechamento','novo','importar-fch','cadastro'].forEach(x=>{
+  ['produtos','quebras','fechamento','novo','cliente','importar-fch','cadastro'].forEach(x=>{
     const btn=document.getElementById('fv-'+x);if(btn)btn.classList.toggle('active',x===v);
     const view=document.getElementById('fview-'+x);if(view)view.style.display=x===v?'block':'none';
   });
@@ -118,6 +118,7 @@ function setFestaView(v){
   if(v==='fechamento')rFestaFechamentos();
   if(v==='novo')rFestaPendentes();
   if(v==='cadastro')rFchCadastro();
+  if(v==='cliente'&&typeof rFechamentoCliente==='function')rFechamentoCliente();
 }
 
 function rFestaPendentes() {
@@ -173,6 +174,7 @@ function rFestaPendentes() {
           <td style="padding:10px 12px">
             <button class="btn-sm" onclick="abrirImporteFechamento('${c.id}')" style="border-color:var(--green-bg);color:var(--green)">↓ Importar dados</button>
             <button class="btn-sm" onclick="novoFechamento('${c.id}')" style="border-color:var(--blue-bg);color:var(--blue)">✏️ Manual</button>
+            ${typeof fcliAbrir === 'function' ? `<button class="btn-sm" onclick="fcliAbrir('${c.id}')" style="border-color:var(--blue-bg);color:var(--blue)" title="Monta o que o cliente paga a partir do fechamento do coordenador">Fechamento cliente</button>` : ''}
           </td>
         </tr>`;
       }).join('')}
