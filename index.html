@@ -2550,9 +2550,10 @@
 <script src="js/fechamento.js?v=20261012e"></script>
 <script src="js/despesas.js?v=20261207t"></script>
 <script src="js/despRecorrentes.js?v=20261125a"></script>
-<script src="js/producao2.js?v=20261214c"></script>
+<script src="js/producao2.js?v=20261214d"></script>
 <script src="js/prodFechamento.js?v=20261214a"></script>
 <script src="js/prodCardapio.js?v=20261214d"></script>
+<script src="js/prodWord.js?v=20261214a"></script>
 <script src="js/produtos.js?v=20260610z"></script>
 <script src="js/categorias.js?v=20261012c"></script>
 <script src="js/servicos.js?v=20260713b"></script>
@@ -2750,7 +2751,7 @@ window.svFirebase = async function(chave) {
       await batch.commit();
     }
 
-    if (chave === 'propostaTemplateDocx' || chave === 'cardapioTemplateDocx' || /^contratoTemplate/.test(chave)) {
+    if (chave === 'propostaTemplateDocx' || chave === 'cardapioTemplateDocx' || chave === 'producaoTemplateDocx' || /^contratoTemplate/.test(chave)) {
       // O .docx do modelo (com fotos) facilmente passa de 1MB, o limite por
       // documento do Firestore — fatia o base64 em vários documentos
       // (propostaTemplateDocx_chunk0, _chunk1, ...) igual ao financeiro por
@@ -3099,7 +3100,7 @@ async function carregarDados() {
     // Modelos do Contrato (Orçamento → Gerar contrato), um por forma de
     // fornecimento das bebidas (cliente/consignadas/Romero, 10-23), fatiados do
     // mesmo jeito. Os por pacote e o único antigo (10-22) ficam de reserva.
-    ['contratoTemplateBebCliente', 'contratoTemplateBebConsignadas', 'contratoTemplateBebRomero', 'contratoTemplateEssencial', 'contratoTemplateCompleto', 'contratoTemplateDocx', 'cardapioTemplateDocx'].forEach(k => {
+    ['contratoTemplateBebCliente', 'contratoTemplateBebConsignadas', 'contratoTemplateBebRomero', 'contratoTemplateEssencial', 'contratoTemplateCompleto', 'contratoTemplateDocx', 'cardapioTemplateDocx', 'producaoTemplateDocx'].forEach(k => {
       const meta = r[k + '_meta'];
       if (meta && meta.totalChunks) {
         let base64 = '';

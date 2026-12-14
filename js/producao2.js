@@ -293,8 +293,9 @@ function rProducoes() {
   const lista = D.producoes || [];
   const cont = document.getElementById('prod-body');
   if (!cont) return;
-  if (!lista.length) { cont.innerHTML = '<div style="text-align:center;color:var(--text3);padding:32px;font-size:13px">Nenhuma produção registrada. Clique em "+ Nova Produção".</div>'; return; }
-  cont.innerHTML = '';
+  const barraModelo = typeof producaoModeloBarraHTML === 'function' ? producaoModeloBarraHTML() : '';
+  if (!lista.length) { cont.innerHTML = '' + barraModelo + '<div style="text-align:center;color:var(--text3);padding:32px;font-size:13px">Nenhuma produção registrada. Clique em "+ Nova Produção".</div>'; return; }
+  cont.innerHTML = barraModelo;
   [...lista].sort((a,b)=>(b.data||'').localeCompare(a.data||'')).forEach(p => {
     const div = document.createElement('div');
     div.className = 'sec'; div.style.marginBottom = '14px';
@@ -304,6 +305,7 @@ function rProducoes() {
         <span class="sec-title">🎉 ${p.evento||p.cliente||'—'}</span>
         <span style="color:var(--text3);font-size:12px">${fd(p.data)||''}</span>
         <div style="margin-left:auto;display:flex;gap:6px">
+          <button class="btn-sm" style="background:var(--blue)" onclick="gerarWordProducao('${p.id}')">Word</button>
           <button class="btn-sm" style="background:var(--blue)" onclick="abrirCardapioProducao('${p.id}')">Cardápio</button>
           <button class="btn-sm" style="background:var(--blue)" onclick="abrirFechamentoProducao('${p.id}')">Fechamento</button>
           <button class="btn-sm" style="background:var(--green)" onclick="editarProducaoModal('${p.id}')">✏️ Editar</button>
