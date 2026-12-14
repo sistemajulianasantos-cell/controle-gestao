@@ -269,15 +269,19 @@ function _fcliCabecalho(c) {
   var info = function(campo) { return orc && typeof _orcInfo === 'function' ? _orcInfo(orc, campo) : ''; };
   var frase = c.eventoFrase ? String(c.eventoFrase).replace(/^(no|na|nos|nas|em uma?)\s+/i, '') : '';
   var evento = frase ? frase.charAt(0).toUpperCase() + frase.slice(1) : (c.tipo || c.nomeEvento || '');
+  // 12-14: padrão de maiúsculas — nome próprio (só a 1ª letra de cada nome);
+  // texto digitado todo em MAIÚSCULAS vira nome próprio também.
+  var prop = function(s) { return typeof _propostaNomeProprio === 'function' ? _propostaNomeProprio(s) : s; };
+  var semGrito = function(s) { s = String(s || ''); return /[a-zà-ú]/.test(s) ? s : prop(s); };
   return {
     proposta: c.proposta || (orc && orc.numeroProposta) || '',
-    cliente: c.nome || '',
+    cliente: prop(c.nome || ''),
     email: info('email') || (orc && orc.email) || '',
     telefone: info('contato') || '',
-    evento: evento,
+    evento: semGrito(evento),
     convidados: String(c.convidados || ''),
     data: fd(c.data) || '',
-    local: c.local || c.enderecoEvento || '',
+    local: semGrito(c.local || c.enderecoEvento || ''),
   };
 }
 
@@ -324,8 +328,8 @@ function _fcliRender(c, festa, festas, fch) {
       }).join('') + '</table>' +
     '</details>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">' +
-      (tpl ? '<button class="btn" onclick="fcliGerarWord()" style="background:var(--bg3)">Gerar Word</button>' : '') +
       '<button class="btn" onclick="fcliImprimir()" style="background:var(--bg3)">Imprimir / PDF</button>' +
+      '<button class="btn" onclick="fcliGerarWord()" style="background:var(--green);color:#fff" title="' + (tpl ? 'Usa o modelo Word importado' : 'Word no papel timbrado da Romero') + '">Gerar Word</button>' +
       '<button class="btn" onclick="fcliLancar()" style="background:var(--blue);color:#fff" title="Abre a janela de Fechamento já preenchida — você confere e salva">' + (fch ? 'Atualizar no Fechamento' : 'Lançar no Fechamento') + '</button>' +
     '</div>';
   corpo._festa = festa; corpo._festas = festas;
@@ -491,12 +495,22 @@ function fcliBaixarModelo() {
   URL.revokeObjectURL(a.href);
 }
 
-function fcliGerarWord() {
+async function fcliGerarWord() {
   var tpl = D.fechamentoClienteTemplateDocx;
-  if (!tpl || !tpl.base64) { alert2('Importe o modelo primeiro.', 'error'); return; }
-  if (!window.PizZip || !window.Docxtemplater) { alert2('Bibliotecas de geração de Word ainda não carregaram — aguarde e tente novamente.', 'error'); return; }
+  if (!window.PizZip || (tpl && !window.Docxtemplater)) { alert2('Bibliotecas de geração de Word ainda não carregaram — aguarde e tente novamente.', 'error'); return; }
   var d = _fcliDados();
   var c = (D.contratos || []).find(function(x) { return x.id === _fcliContratoId; }) || {};
+  if (!tpl || !tpl.base64) {
+    try {
+      var z = await _fcliDocxPadrao(d);
+      var nome = nomeArquivoPadrao(d.proposta, 'FECHAMENTO ' + (d.cliente || ''), c.data);
+      if (typeof docxDefinirTitulo === 'function') docxDefinirTitulo(z, nome);
+      var bl = new Blob([z.generate({ type: 'arraybuffer' })], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      var lk = document.createElement('a');
+      lk.href = URL.createObjectURL(bl); lk.download = nome; lk.click(); URL.revokeObjectURL(lk.href);
+    } catch (e) { console.error(e); alert2('Erro ao gerar o Word: ' + ((e && e.message) || e), 'error'); }
+    return;
+  }
   try {
     var zip = new PizZip(Uint8Array.from(atob(tpl.base64), function(ch) { return ch.charCodeAt(0); }));
     var texto = (zip.file('word/document.xml') || { asText: function() { return ''; } }).asText().replace(/<[^>]+>/g, '');
@@ -560,4 +574,155 @@ function fcliLancar() {
     if (sem) { sem.checked = true; if (typeof fchToggleSemCobranca === 'function') fchToggleSemCobranca(); }
   }
   _rFchItens();
+}
+
+// ─── Word padrão (sem modelo importado) — pedido 12-14 ──────────────────────
+// Monta o .docx do zero no desenho do modelo dela: logo do papel timbrado no
+// cabeçalho e no rodapé de toda página, Dados do orçamento em 2 colunas,
+// "FECHAMENTO / E QUEBRAS", tabela com linhas alternadas e o pagamento.
+function _fcliX(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+async function _fcliImagem(caminho) {
+  try {
+    var r = await fetch(caminho);
+    if (!r.ok) return null;
+    var buf = await r.arrayBuffer();
+    var url = URL.createObjectURL(new Blob([buf]));
+    var dim = await new Promise(function(ok) {
+      var im = new Image();
+      im.onload = function() { ok({ w: im.naturalWidth, h: im.naturalHeight }); };
+      im.onerror = function() { ok(null); };
+      im.src = url;
+    });
+    URL.revokeObjectURL(url);
+    return dim ? { buf: buf, w: dim.w, h: dim.h } : null;
+  } catch (e) { return null; }
+}
+
+function _fcliDrawing(rid, id, larguraMm, img) {
+  var cx = Math.round(larguraMm * 36000), cy = Math.round(cx * img.h / img.w);
+  return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/>' +
+    '<wp:docPr id="' + id + '" name="Logo ' + id + '"/>' +
+    '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+    '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + id + '" name="logo' + id + '.png"/><pic:cNvPicPr/></pic:nvPicPr>' +
+    '<pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>' +
+    '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+}
+
+async function _fcliDocxPadrao(d) {
+  var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  var X = _fcliX;
+  // run: texto com formatação
+  var run = function(t, o) {
+    o = o || {};
+    var rpr = (o.font ? '<w:rFonts w:ascii="' + o.font + '" w:hAnsi="' + o.font + '" w:cs="' + o.font + '"/>' : '') +
+      (o.b ? '<w:b/>' : '') + (o.cor ? '<w:color w:val="' + o.cor + '"/>' : '') +
+      (o.sz ? '<w:sz w:val="' + o.sz + '"/><w:szCs w:val="' + o.sz + '"/>' : '') + (o.esp ? '<w:spacing w:val="' + o.esp + '"/>' : '');
+    return '<w:r>' + (rpr ? '<w:rPr>' + rpr + '</w:rPr>' : '') + '<w:t xml:space="preserve">' + X(t) + '</w:t></w:r>';
+  };
+  var par = function(runs, o) {
+    o = o || {};
+    var ppr = '<w:spacing w:before="' + (o.antes || 0) + '" w:after="' + (o.depois || 0) + '" w:line="' + (o.linha || 260) + '" w:lineRule="auto"/>' +
+      (o.ind ? '<w:ind w:left="' + o.ind + '"/>' : '') + (o.al ? '<w:jc w:val="' + o.al + '"/>' : '') + (o.junto ? '<w:keepNext/>' : '');
+    return '<w:p><w:pPr>' + ppr + '</w:pPr>' + (runs || '') + '</w:p>';
+  };
+  var borda = function(tipo) {
+    var b = function(lado) {
+      return tipo === 'none' ? '<w:' + lado + ' w:val="nil"/>' : '<w:' + lado + ' w:val="' + (tipo === 'dash' ? 'dashed' : 'single') + '" w:sz="6" w:space="0" w:color="' + (tipo === 'dash' ? '666666' : '333333') + '"/>';
+    };
+    return '<w:tcBorders>' + b('top') + b('left') + b('bottom') + b('right') + '</w:tcBorders>';
+  };
+  var cel = function(w, conteudo, o) {
+    o = o || {};
+    return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + borda(o.borda || 'single') +
+      (o.fundo ? '<w:shd w:val="clear" w:color="auto" w:fill="' + o.fundo + '"/>' : '') +
+      '<w:tcMar><w:top w:w="50" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar>' +
+      '<w:vAlign w:val="center"/></w:tcPr>' + conteudo + '</w:tc>';
+  };
+  var tabela = function(larguras, linhas, ind) {
+    return '<w:tbl><w:tblPr><w:tblW w:w="' + larguras.reduce(function(s, x) { return s + x; }, 0) + '" w:type="dxa"/>' +
+      (ind ? '<w:tblInd w:w="' + ind + '" w:type="dxa"/>' : '') + '<w:tblLayout w:type="fixed"/></w:tblPr>' +
+      '<w:tblGrid>' + larguras.map(function(x) { return '<w:gridCol w:w="' + x + '"/>'; }).join('') + '</w:tblGrid>' +
+      linhas.map(function(l) { return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + l + '</w:tr>'; }).join('') + '</w:tbl>';
+  };
+  var TXT = 9638; // A4 − margens de 2 cm
+
+  // Dados do orçamento: 2 colunas sem borda, rótulo em negrito.
+  var dado = function(rot, val) { return par(run(rot + ': ', { b: true }) + run(val || ''), { depois: 60 }); };
+  var pares = [['Proposta', d.proposta, 'Evento', d.evento], ['Cliente', d.cliente, 'Convidados', d.convidados],
+    ['E-mail', d.email, 'Data', d.data], ['Telefone', d.telefone, 'Local', d.local]];
+  var dados = tabela([4700, TXT - 4700], pares.map(function(p) {
+    return cel(4700, dado(p[0], p[1]), { borda: 'none' }) + cel(TXT - 4700, dado(p[2], p[3]), { borda: 'none' });
+  }));
+
+  // Tabela de itens (larguras do modelo: item largo, 3 colunas de número).
+  var W = [4238, 1500, 1900, 2000];
+  var th = function(w, t, dash) { return cel(w, par(run(t, { b: true, font: 'Times New Roman', sz: 20 }), { al: 'center' }), { borda: dash ? 'dash' : 'single', fundo: dash ? null : 'ECEEEA' }); };
+  var linhasItens = [th(W[0], 'ITENS', true) + th(W[1], 'UNIDADES') + th(W[2], 'VALOR UNITÁRIO') + th(W[3], 'VALOR TOTAL')];
+  var itens = d.itens.length ? d.itens : [{ item: '', qtd: '', un: '', vunit: null, total: null }];
+  itens.forEach(function(l, i) {
+    var fundo = i % 2 ? 'CFD8CB' : 'A3B19A';
+    var qtd = l.qtd === '' ? '' : _fcliQtdTxt(l.qtd) + (l.un && l.un !== 'un' ? ' ' + l.un : '');
+    linhasItens.push(
+      cel(W[0], par(run(l.item)), { borda: 'dash' }) +
+      cel(W[1], par(run(qtd), { al: 'center' }), { fundo: fundo }) +
+      cel(W[2], par(run(l.vunit == null ? 'R$' : fR(l.vunit)), { al: 'right' }), { fundo: fundo }) +
+      cel(W[3], par(run(l.total == null ? 'R$' : fR(l.total)), { al: 'right' }), { fundo: fundo }));
+  });
+  linhasItens.push(
+    '<w:tc><w:tcPr><w:tcW w:w="' + (W[0] + W[1] + W[2]) + '" w:type="dxa"/><w:gridSpan w:val="3"/>' + borda('none') + '<w:vAlign w:val="center"/></w:tcPr>' +
+      par(run('TOTAL', { b: true, font: 'Times New Roman', sz: 20 }), { al: 'right' }) + '</w:tc>' +
+    cel(W[3], par(run(fR(d.total), { b: true }), { al: 'right' }), { fundo: 'A3B19A' }));
+
+  var corpo =
+    par(run('DADOS DO ORÇAMENTO', { b: true, font: 'Georgia', sz: 30, cor: '333333' }), { depois: 240 }) +
+    dados +
+    par(run('FECHAMENTO', { font: 'Arial', sz: 44, cor: '555555', esp: 10 }), { antes: 480, linha: 240, junto: true }) +
+    par(run('E QUEBRAS', { b: true, font: 'Arial', sz: 44, cor: '333333', esp: 10 }) + run('  ▼', { sz: 26, cor: 'E8791E' }), { depois: 200, linha: 240, junto: true }) +
+    tabela(W, linhasItens) +
+    (d.vencimento ? par(run('Vencimento: ', { b: true }) + run(fd(d.vencimento)), { antes: 200 }) : '') +
+    par('', { antes: 300 }) +
+    String(d.pagamento || '').split('\n').map(function(l) { return par(run(l), { depois: 20 }); }).join('');
+
+  var topo = await _fcliImagem('icons/folha-logo-topo.png');
+  var rodape = await _fcliImagem('icons/folha-logo-rodape.png');
+  var zip = new PizZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+    '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' +
+    '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
+  zip.file('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Fechamento</dc:title><dc:creator>Romero Coquetéis</dc:creator></cp:coreProperties>');
+  zip.file('word/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:color w:val="222222"/><w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault>' +
+    '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="260" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+    '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>');
+  zip.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '<Relationship Id="rIdHd" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' +
+    '<Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');
+  var relImg = function(nome) {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      (nome ? '<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + nome + '"/>' : '') + '</Relationships>';
+  };
+  if (topo) zip.file('word/media/logo-topo.png', topo.buf);
+  if (rodape) zip.file('word/media/logo-rodape.png', rodape.buf);
+  zip.file('word/_rels/header1.xml.rels', relImg(topo ? 'logo-topo.png' : ''));
+  zip.file('word/_rels/footer1.xml.rels', relImg(rodape ? 'logo-rodape.png' : ''));
+  zip.file('word/header1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ' + NS + '>' +
+    '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr>' + (topo ? _fcliDrawing('rIdImg', 1, 20, topo) : '') + '</w:p></w:hdr>');
+  zip.file('word/footer1.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ' + NS + '>' +
+    '<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="right"/></w:pPr>' + (rodape ? _fcliDrawing('rIdImg', 2, 34, rodape) : '') + '</w:p></w:ftr>');
+  zip.file('word/document.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + NS + '><w:body>' + corpo +
+    '<w:sectPr><w:headerReference w:type="default" r:id="rIdHd"/><w:footerReference w:type="default" r:id="rIdFt"/>' +
+    '<w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="2250" w:right="1134" w:bottom="1700" w:left="1134" w:header="567" w:footer="500" w:gutter="0"/></w:sectPr>' +
+    '</w:body></w:document>');
+  return zip;
 }
