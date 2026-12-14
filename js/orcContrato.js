@@ -141,7 +141,7 @@ function orcAbrirAtualizarContrato(orcId) {
   set('morc-duracao', c.duracaoHoras ? String(c.duracaoHoras).replace('.', ',') : '');
   set('morc-modulos', c.modulos, true);
   set('morc-equipe', (c.equipeTexto || '').split(' · ').join('\n'));
-  set('morc-coqueteis', c.coqueteisTexto || c.cardapio);
+  set('morc-coqueteis', _orcContratoOrdenarCoqueteis(c.coqueteisTexto || c.cardapio, orc));
   set('morc-destilados', c.destiladosTexto || c.bebidasRomero);
   set('morc-copos', c.coposTexto);
   set('morc-consig', c.consignadasTexto);
@@ -172,6 +172,28 @@ function _orcContratoEquipeSugerida(orc) {
   add(d.qCoord, 'Coordenador', 'Coordenadores');
   add(d.qCopeiro, 'Copeiro', 'Copeiros');
   return linhas.join('\n');
+}
+
+// Atualizar contrato (12-14): o texto gravado no contrato vinha na ordem da
+// época em que foi gerado. Mantém as linhas como estão (ela pode ter editado),
+// só põe na ordem atual dos coquetéis do orçamento. Linha que não é de nenhum
+// coquetel do orçamento fica no fim, na ordem em que estava.
+function _orcContratoOrdenarCoqueteis(texto, orc) {
+  if (!texto || typeof _orcCoqueteisOrdem !== 'function') return texto;
+  var ordem = _orcCoqueteisOrdem(orc).map(_orcContratoNorm);
+  if (!ordem.length) return texto;
+  var linhas = String(texto).split('\n').filter(function(l) { return l.trim(); });
+  var pos = function(l) {
+    var nome = _orcContratoNorm(l.replace(/^[\s\-•*]+/, ''));
+    var melhor = -1, tam = 0;
+    ordem.forEach(function(o, i) {
+      if (o && nome.indexOf(o) === 0 && o.length > tam) { melhor = i; tam = o.length; }
+    });
+    return melhor === -1 ? 9999 : melhor;
+  };
+  return linhas.map(function(l, i) { return { l: l, p: pos(l), i: i }; })
+    .sort(function(a, b) { return (a.p - b.p) || (a.i - b.i); })
+    .map(function(x) { return x.l; }).join('\n');
 }
 
 // "- Moscow Mule (descrição da ficha)" — uma linha por coquetel.

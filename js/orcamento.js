@@ -1154,9 +1154,11 @@ function rOrcCardapio(orc) {
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:14px">
       <div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">🍹 Coquetéis aplicados</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        ${coqueteisAplicados.map(nome => `
-          <div style="display:flex;align-items:center;gap:2px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:5px 5px 5px 12px">
-            <span style="font-size:12px;font-weight:600;color:var(--text)">${nome}</span>
+        ${coqueteisAplicados.map((nome, idx) => `
+          <div style="display:flex;align-items:center;gap:2px;background:var(--bg3);border:1px solid var(--border2);border-radius:6px;padding:5px 5px 5px 6px">
+            <button data-nome="${nome}" onclick="orcMoverCoquetel('${orc.id}',this.dataset.nome,-1)" ${idx === 0 ? 'disabled' : ''} title="Mover para antes" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:13px;padding:2px 5px">‹</button>
+            <span style="font-size:12px;font-weight:600;color:var(--text)">${idx + 1}. ${nome}</span>
+            <button data-nome="${nome}" onclick="orcMoverCoquetel('${orc.id}',this.dataset.nome,1)" ${idx === coqueteisAplicados.length - 1 ? 'disabled' : ''} title="Mover para depois" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:13px;padding:2px 5px">›</button>
             <button data-nome="${nome}" onclick="orcExcluirCoquetel('${orc.id}',this.dataset.nome)"
               style="background:none;border:none;color:var(--red);cursor:pointer;font-size:11px;padding:4px 8px;border-radius:4px" title="Excluir este coquetel dos insumos">🗑️ Excluir</button>
           </div>`).join('')}
@@ -1326,6 +1328,20 @@ function rOrcCardapio(orc) {
     </div>`;
 
   el.innerHTML = fichaSelectHtml + coqueteisHtml + insumosHtml;
+}
+
+// Ordem dos coquetéis (12-14): ela define aqui; Proposta, contrato, Cardápio
+// e Folha de Separação seguem orc.ordemCoqueteis.
+function orcMoverCoquetel(orcId, nome, dir) {
+  const orc = (D.orcamentos||[]).find(o => o.id === orcId);
+  if (!orc) return;
+  const ordem = _orcCoqueteisOrdem(orc);
+  const i = ordem.indexOf(nome), j = i + dir;
+  if (i === -1 || j < 0 || j >= ordem.length) return;
+  [ordem[i], ordem[j]] = [ordem[j], ordem[i]];
+  orc.ordemCoqueteis = ordem;
+  sv('orcamentos');
+  rOrcCardapio(orc);
 }
 
 function orcExcluirCoquetel(orcId, nomeCoquetel) {
