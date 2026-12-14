@@ -581,8 +581,13 @@ function sepCarregarProducao(prodId) {
   // memória (window._sepCoqueteisMap) até "Gerar Folha", quando é salva na
   // separação; reabrir uma separação já gerada recupera a seleção anterior.
   if (!window._sepCoqueteisMap) window._sepCoqueteisMap = {};
+  // Coquetéis do contrato/orçamento: folha nova (ou sem coquetel salvo) já
+  // abre com eles marcados — ela só confere e ajusta.
+  var _coqContrato = _sepCoqueteisDoContrato(p);
   if (!window._sepCoqueteisMap[prodId]) {
-    window._sepCoqueteisMap[prodId] = (sepExistente && sepExistente.coqueteisIds) ? sepExistente.coqueteisIds.slice() : [];
+    var _salvos = (sepExistente && sepExistente.coqueteisIds) ? sepExistente.coqueteisIds.slice() : [];
+    if (!sepExistente && _coqContrato) _salvos = _coqContrato.ids.slice();
+    window._sepCoqueteisMap[prodId] = _salvos;
   }
   var coqueteisSelecionadosIds = window._sepCoqueteisMap[prodId];
   var coqueteisCardapio = coqueteisSelecionadosIds
@@ -776,6 +781,15 @@ function sepCarregarProducao(prodId) {
       '<a href="#" onclick="irParaCadastroFicha();return false" style="font-size:11px;color:var(--blue);margin-left:auto;white-space:nowrap">+ Cadastrar nova ficha</a>' +
     '</div>' +
     '<div style="padding:10px 14px">' +
+      (_coqContrato ? (function() {
+        var faltamMarcar = _coqContrato.ids.filter(function(id) { return coqueteisSelecionadosIds.indexOf(id) === -1; }).length;
+        return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text3);margin-bottom:8px">' +
+          '<span>Do ' + _coqContrato.origem + ': ' + _coqContrato.ids.length + ' coquetel(is)' +
+            (faltamMarcar ? ' — ' + faltamMarcar + ' ainda não marcado(s)' : ' — todos marcados') + '</span>' +
+          (faltamMarcar ? '<button class="btn-sm" onclick="sepPuxarCoqueteisContrato(\'' + prodId + '\')" style="background:var(--blue);color:#fff">Puxar do contrato</button>' : '') +
+          (_coqContrato.faltando.length ? '<span style="color:var(--red,#c0392b);width:100%">Sem ficha com esse nome (marque à mão): ' + _coqContrato.faltando.join(', ') + '</span>' : '') +
+        '</div>';
+      })() : '') +
       '<input class="inp" id="sep-coq-busca" type="text" placeholder="Digite o nome do coquetel para buscar..." oninput="filtrarCoqueteisSeparacao(this.value)" style="width:100%;max-width:280px;margin-bottom:10px">' +
       '<div id="sep-coq-lista" style="display:flex;flex-wrap:wrap;gap:6px">' +
         (fichasOrdenadas.length ? fichasOrdenadas.map(function(f) {
@@ -1268,6 +1282,53 @@ function sepSetBebidaOverride(prodId, fichaId, itemNomeOriginal, novoNome) {
   var k = fichaId + '|' + _sepNormNome(itemNomeOriginal);
   if (novoNome) window._sepBebidasOverrideMap[prodId][k] = novoNome;
   else delete window._sepBebidasOverrideMap[prodId][k];
+  sepCarregarProducao(prodId);
+}
+
+// Coquetéis que vêm do contrato/orçamento do evento (Produção → Contrato →
+// Orçamento). O orçamento guarda o nome da ficha de cada coquetel, então o
+// casamento é por nome inteiro (sem acento/caixa) — nada de "nome parecido".
+// Sem orçamento, tenta o texto do cardápio do contrato/produção, mas só linha
+// (ou item separado por vírgula) que seja exatamente o nome de uma ficha.
+// Devolve { ids, faltando, origem } ou null se não achou nada.
+function _sepCoqueteisDoContrato(p) {
+  if (!p) return null;
+  var c = p.contratoId ? (D.contratos || []).find(function(x) { return x.id === p.contratoId; }) : null;
+  var orc = null;
+  if (c && c.orcamentoId) orc = (D.orcamentos || []).find(function(o) { return o.id === c.orcamentoId; }) || null;
+  if (!orc && p.contratoId) orc = (D.orcamentos || []).find(function(o) { return o.contratoId === p.contratoId; }) || null;
+  var nomes = [];
+  var origem = '';
+  if (orc && typeof _orcCoqueteisOrdem === 'function') {
+    nomes = _orcCoqueteisOrdem(orc);
+    if (nomes.length) origem = 'orçamento' + (orc.numeroProposta ? ' ' + orc.numeroProposta : '');
+  }
+  if (!nomes.length) {
+    var txt = (c && (c.coqueteisTexto || c.cardapio)) || p.cardapio || '';
+    nomes = txt.split(/\n|,|;/).map(function(s) { return s.replace(/^[\s\-•*\d.)]+/, '').trim(); }).filter(Boolean);
+    if (nomes.length) origem = 'cardápio do contrato';
+  }
+  if (!nomes.length) return null;
+  var porNome = {};
+  (D.fichas || []).forEach(function(f) { porNome[_sepNormNome(f.nome)] = f.id; });
+  var ids = [], faltando = [];
+  nomes.forEach(function(n) {
+    var id = porNome[_sepNormNome(n)];
+    if (id) { if (ids.indexOf(id) === -1) ids.push(id); }
+    else if (origem.indexOf('orçamento') === 0) faltando.push(n); // texto livre: não acusa linha que não é coquetel
+  });
+  if (!ids.length && !faltando.length) return null;
+  return { ids: ids, faltando: faltando, origem: origem };
+}
+
+// Botão "Puxar do contrato": junta os coquetéis do contrato aos já marcados.
+function sepPuxarCoqueteisContrato(prodId) {
+  var p = (D.producoes || []).find(function(x) { return x.id === prodId; });
+  var r = _sepCoqueteisDoContrato(p);
+  if (!r || !r.ids.length) { if (typeof alert2 === 'function') alert2('Nenhum coquetel do contrato bate com as Fichas cadastradas.', 'error'); return; }
+  if (!window._sepCoqueteisMap) window._sepCoqueteisMap = {};
+  var lst = window._sepCoqueteisMap[prodId] || (window._sepCoqueteisMap[prodId] = []);
+  r.ids.forEach(function(id) { if (lst.indexOf(id) === -1) lst.push(id); });
   sepCarregarProducao(prodId);
 }
 
