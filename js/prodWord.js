@@ -23,6 +23,9 @@ var _PWORD_CAMPOS = [
   [/HOR[AÁ]RIO (DA )?FESTA/, 'horario'],
   [/HORA EXTRA/, 'horaExtra'],
   [/EQUIPE/, 'equipe'],
+  [/BEBIDAS ROMERO/, 'bebRomero'],
+  [/BEBIDAS (DO )?CLIENTE/, 'bebCliente'],
+  [/BEBIDAS CONSIGNADAS?/, 'bebCons'],
   [/BEBIDAS/, 'bebidas'],
   [/CARD[AÁ]PIO/, 'cardapio'],
 ];
@@ -59,7 +62,8 @@ function _pwordValores(p) {
     // listas: uma por linha, começando na linha de baixo do rótulo
     equipe: equipe.length ? equipe : '',
     bebidas: bebidas.length ? bebidas : '',
-    cardapio: String(p.cardapio || '').split('\n').map(function(l) { return l.trim(); }).filter(Boolean),
+    bebRomero: M(p.bebidasRomero), bebCliente: M(p.bebidasCliente), bebCons: M(p.bebidasConsignadas),
+    cardapio: String(p.cardapio || '').split('\n').map(function(l) { return M(l.trim()); }).filter(Boolean), // tudo maiúsculo (12-14)
   };
 }
 
@@ -134,8 +138,11 @@ function importarModeloProducaoWord(inputEl, depois) {
     var bin = '';
     for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
     D.producaoTemplateDocx = { base64: btoa(bin), nome: file.name, tamanho: file.size, importadoEm: new Date().toISOString() };
-    sv('producaoTemplateDocx');
-    alert2('Modelo da Produção importado!');
+    alert2('Salvando o modelo da Produção...');
+    Promise.resolve(window.svFirebase ? window.svFirebase('producaoTemplateDocx') : null).then(function() {
+      alert2('Modelo da Produção salvo no sistema: ' + file.name);
+      if (typeof rProducoes === 'function') rProducoes();
+    });
     if (typeof rProducoes === 'function') rProducoes();
     if (depois) gerarWordProducao(depois);
   };
