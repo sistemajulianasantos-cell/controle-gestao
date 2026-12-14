@@ -832,6 +832,12 @@ function _propostaGerarDocx(orc) {
 function gerarPropostaOrc(orcId) {
   var orc = (D.orcamentos || []).find(function(o) { return o.id === orcId; });
   if (!orc) return;
+  // 12-14: guarda a ordem dos coquetéis que o cliente recebeu na proposta —
+  // sem ela gravada, a ordem era deduzida e o contrato podia sair diferente.
+  if (!Array.isArray(orc.ordemCoqueteis) && typeof _orcCoqueteisOrdem === 'function') {
+    var _ord = _orcCoqueteisOrdem(orc);
+    if (_ord.length) { orc.ordemCoqueteis = _ord; sv('orcamentos'); }
+  }
 
   if (D.propostaTemplateDocx && D.propostaTemplateDocx.base64) {
     var btn = document.getElementById('btn-gerar-proposta');
