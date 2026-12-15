@@ -887,10 +887,19 @@ function alterarCargoEscala(escalaId, novoCargo) {
 // Contrato com a equipe só em texto (ex.: "01 (um) Head Bartender 06 (seis) Bartenders…",
 // que o import antigo não entendia) ficava sem vagas na tela. Cópia só para exibir —
 // não altera o contrato salvo. (12-15)
+// Sem texto de equipe no contrato: usa a equipe do orçamento ligado (a mesma
+// que o "Gerar contrato" sugere), marcada como _equipeDoOrcamento.
 function _eqComEquipe(c) {
-  if (!c || (c.equipe && c.equipe.length) || !c.equipeTexto || typeof parseEquipeTexto !== "function") return c;
-  const eq = parseEquipeTexto(c.equipeTexto);
-  return eq.length ? Object.assign({}, c, { equipe: eq }) : c;
+  if (!c || (c.equipe && c.equipe.length) || typeof parseEquipeTexto !== "function") return c;
+  let eq = c.equipeTexto ? parseEquipeTexto(c.equipeTexto) : [];
+  if (eq.length) return Object.assign({}, c, { equipe: eq });
+  const orcs = D.orcamentos || [];
+  const orc = (c.orcamentoId && orcs.find(o => o.id === c.orcamentoId)) || orcs.find(o => o.contratoId === c.id);
+  if (orc && typeof _orcContratoEquipeSugerida === "function") {
+    try { eq = parseEquipeTexto(_orcContratoEquipeSugerida(orc).split("\n").join(" · ")); } catch (e) { eq = []; }
+    if (eq.length) return Object.assign({}, c, { equipe: eq, _equipeDoOrcamento: true });
+  }
+  return c;
 }
 
 function rEscalaEvento() {
@@ -978,7 +987,7 @@ function rEscalaEvento() {
           const tot = Math.max(_totBruto, 0);
           const cor = !tot ? 'var(--text)' : escalas.length >= tot ? 'var(--red)' : escalas.length > 0 ? 'var(--amber)' : 'var(--text)';
           const label = tot ? `${escalas.length} / ${tot} pessoa${tot!==1?'s':''}` : `${escalas.length} pessoa${escalas.length!==1?'s':''}`;
-          const breakdown = textoBreakdown ? `<span style="font-size:10px;color:var(--text3);margin-left:8px">(${textoBreakdown})</span>` : '';
+          const breakdown = textoBreakdown ? `<span style="font-size:10px;color:var(--text3);margin-left:8px">(${textoBreakdown}${contrato?._equipeDoOrcamento ? ' — pelo orçamento, o contrato está sem equipe' : ''})</span>` : '';
           return `<span class="sec-title">👥 Equipe escalada — <span style="color:${cor}">${label}</span>${breakdown}</span>`;
         })()}
         <div style="margin-left:auto;display:flex;gap:4px">
@@ -1048,6 +1057,7 @@ function rEscalaEvento() {
         const temRows = rows.length > 0;
         if (!temRows) return `<div style="text-align:center;padding:40px;color:var(--text3)">
              <div style="margin-bottom:12px">Nenhum colaborador escalado ainda.</div>
+             ${contrato && !(contrato.equipe||[]).length && !contrato.equipeTexto ? `<div style="margin-bottom:12px;font-size:12px;color:var(--amber)">Este contrato está sem equipe cadastrada, por isso não aparecem as vagas. Preencha o campo Equipe em Contratos › Editar.</div>` : ''}
              <button class="btn btn-primary btn-sm" onclick="abrirAddColabEvento()">+ Adicionar colaborador</button>
            </div>`;
 
