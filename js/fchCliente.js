@@ -428,7 +428,8 @@ function fcliImprimir() {
     '@page{size:A4;margin:14mm 16mm}' +
     'body{font-family:Arial,Helvetica,sans-serif;color:#222;font-size:12px}' +
     'h1{font-family:Georgia,"Times New Roman",serif;font-size:19px;margin:0 0 12px;color:#333}' +
-    '.dados{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px;margin:0 0 28px 6px;font-size:12px}' +
+    '.dados{border-collapse:collapse;width:100%;margin:0 0 28px;font-size:11px}' +
+    '.dados td{border:1px dashed #666;padding:5px 7px;width:50%;vertical-align:top}' +
     '.fch{margin:0 0 16px 18px;line-height:1.05}' +
     '.fch .l1{font-size:24px;letter-spacing:1px;color:#555;font-weight:300}' +
     '.fch .l2{font-size:24px;letter-spacing:1px;color:#333;font-weight:700}' +
@@ -443,12 +444,12 @@ function fcliImprimir() {
     '.pag{white-space:pre-wrap;margin:60px 0 0 40px;font-size:12px;line-height:1.35}' +
     '</style></head><body>' +
     '<h1>DADOS DO ORÇAMENTO</h1>' +
-    '<div class="dados">' +
-      '<div>Proposta: ' + e(d.proposta) + '</div><div>Evento: ' + e(d.evento) + '</div>' +
-      '<div>Cliente: ' + e(d.cliente) + '</div><div>Convidados: ' + e(d.convidados) + '</div>' +
-      '<div>E-mail: ' + e(d.email) + '</div><div>Data: ' + e(d.data) + '</div>' +
-      '<div>Telefone: ' + e(d.telefone) + '</div><div>Local: ' + e(d.local) + '</div>' +
-    '</div>' +
+    '<table class="dados">' + // 12-15: quadro tracejado, igual ao modelo dela
+      '<tr><td><b>Proposta:</b> ' + e(d.proposta) + '</td>' + '<td><b>Evento:</b> ' + e(d.evento) + '</td></tr>' +
+      '<tr><td><b>Cliente:</b> ' + e(d.cliente) + '</td>' + '<td><b>Convidados:</b> ' + e(d.convidados) + '</td></tr>' +
+      '<tr><td><b>E-mail:</b> ' + e(d.email) + '</td>' + '<td><b>Data:</b> ' + e(d.data) + '</td></tr>' +
+      '<tr><td><b>Telefone:</b> ' + e(d.telefone) + '</td>' + '<td><b>Local:</b> ' + e(d.local) + '</td></tr>' +
+    '</table>' +
     '<div class="fch"><div class="l1">FECHAMENTO</div><div class="l2">E QUEBRAS<span class="tri"></span></div></div>' +
     '<table class="t"><tr><th class="it">ITENS</th><th>UNIDADES</th><th>VALOR UNITÁRIO</th><th>VALOR TOTAL</th></tr>' + linhas +
       '<tr><td class="tl" colspan="3">TOTAL</td><td class="a r"><strong>' + fR(d.total) + '</strong></td></tr></table>' +
@@ -650,11 +651,11 @@ async function _fcliDocxPadrao(d) {
   var TXT = 9638; // A4 − margens de 2 cm
 
   // Dados do orçamento: 2 colunas sem borda, rótulo em negrito.
-  var dado = function(rot, val) { return par(run(rot + ': ', { b: true }) + run(val || ''), { depois: 60 }); };
+  var dado = function(rot, val) { return par(run(rot + ': ', { b: true, sz: 18 }) + run(val || '', { sz: 18 }), { antes: 40, depois: 40 }); };
   var pares = [['Proposta', d.proposta, 'Evento', d.evento], ['Cliente', d.cliente, 'Convidados', d.convidados],
     ['E-mail', d.email, 'Data', d.data], ['Telefone', d.telefone, 'Local', d.local]];
   var dados = tabela([4700, TXT - 4700], pares.map(function(p) {
-    return cel(4700, dado(p[0], p[1]), { borda: 'none' }) + cel(TXT - 4700, dado(p[2], p[3]), { borda: 'none' });
+    return cel(4700, dado(p[0], p[1]), { borda: 'dash' }) + cel(TXT - 4700, dado(p[2], p[3]), { borda: 'dash' }); // 12-15: quadro tracejado, igual ao modelo dela
   }));
 
   // Tabela de itens (larguras do modelo: item largo, 3 colunas de número).
@@ -677,7 +678,7 @@ async function _fcliDocxPadrao(d) {
     cel(W[3], par(run(fR(d.total), { b: true }), { al: 'right' }), { fundo: 'A3B19A' }));
 
   var corpo =
-    par(run('DADOS DO ORÇAMENTO', { b: true, font: 'Georgia', sz: 30, cor: '333333' }), { depois: 240 }) +
+    par(run('DADOS DO ORÇAMENTO', { b: true, font: 'Georgia', sz: 30, cor: '333333' }), { depois: 160 }) +
     dados +
     par(run('FECHAMENTO', { font: 'Arial', sz: 44, cor: '555555', esp: 10 }), { antes: 480, linha: 240, junto: true }) +
     par(run('E QUEBRAS', { b: true, font: 'Arial', sz: 44, cor: '333333', esp: 10 }) + run('  ▼', { sz: 26, cor: 'E8791E' }), { depois: 200, linha: 240, junto: true }) +
