@@ -151,3 +151,46 @@ function parseValorBR(v) {
 function fmtValorBR(n) {
   return (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+// Texto da equipe do contrato → [{qtd, cargo}] (12-15). Aceita "2 Bartender · 1 Bar Back"
+// e o formato do contrato "01 (um) Head Bartender 06 (seis) Bartenders 01 (um) Copeiro."
+// (número por extenso entre parênteses, plural, ponto final). Cargo conhecido sai no
+// nome padrão (Bartenders → Bartender, Coordenador → Head Bartender); o resto fica como veio.
+function parseEquipeTexto(texto) {
+  var PADRAO = [
+    [/^head\s*bartenders?$|^coordenador(es|a|as)?$/i, 'Head Bartender'],
+    [/^bartenders?$/i, 'Bartender'],
+    [/^bar\s*backs?$/i, 'Bar Back'],
+    [/^copeir[oa]s?$/i, 'Copeiro'],
+    [/^gar[çc]o(m|ns)$|^gar[çc]onete?s?$/i, 'Garçom'],
+    [/^auxiliar(es)?$/i, 'Auxiliar'],
+    [/^recepcionistas?$/i, 'Recepcionista'],
+  ];
+  var nomeCargo = function(c) {
+    c = String(c || '').replace(/[.\s]+$/, '').trim();
+    for (var i = 0; i < PADRAO.length; i++) if (PADRAO[i][0].test(c)) return PADRAO[i][1];
+    return c;
+  };
+  var limpo = String(texto || '')
+    .replace(/[\u00ad\u200b\u200c\u200d\ufeff\u00a0\u2009\u202f\u2060]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\s+e\s+(?=\d)/gi, ' ')
+    .replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
+  var res = [];
+  var junta = function(qtd, cargo) {
+    cargo = nomeCargo(cargo);
+    if (!(qtd > 0) || cargo.length < 2) return;
+    var ja = res.find(function(r) { return r.cargo === cargo; });
+    if (ja) ja.qtd += qtd; else res.push({ qtd: qtd, cargo: cargo });
+  };
+  if (/[·•,;]|\s\.\s/.test(limpo)) {
+    limpo.split(/\s*[·•,;]\s*|\s+\.\s+/).forEach(function(parte) {
+      var m = parte.trim().match(/^(\d+)\.?\s+(.+)$/);
+      if (m) junta(parseInt(m[1], 10), m[2]);
+    });
+    if (res.length) return res;
+  }
+  var re = /\b(\d+)\.?\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]*?)(?=\s+\d|\s*$)/g, m;
+  while ((m = re.exec(limpo)) !== null) junta(parseInt(m[1], 10), m[2]);
+  return res;
+}

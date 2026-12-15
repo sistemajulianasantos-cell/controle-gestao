@@ -611,7 +611,7 @@ function calcularFolhaPagamento() {
   });
 
   // Calcular vagas ausentes (slots esperados não preenchidos)
-  const contrato2 = (D.contratos||[]).find(c=>c.id===ev?.id);
+  const contrato2 = _eqComEquipe((D.contratos||[]).find(c=>c.id===ev?.id));
   const vagasAusentes = [];
   if (contrato2?.equipe?.length) {
     const escalasGrupadas2 = {};
@@ -884,11 +884,20 @@ function alterarCargoEscala(escalaId, novoCargo) {
   if (e) { e.cargo = novoCargo; sv('escalas'); calcularFolhaPagamento(); }
 }
 
+// Contrato com a equipe só em texto (ex.: "01 (um) Head Bartender 06 (seis) Bartenders…",
+// que o import antigo não entendia) ficava sem vagas na tela. Cópia só para exibir —
+// não altera o contrato salvo. (12-15)
+function _eqComEquipe(c) {
+  if (!c || (c.equipe && c.equipe.length) || !c.equipeTexto || typeof parseEquipeTexto !== "function") return c;
+  const eq = parseEquipeTexto(c.equipeTexto);
+  return eq.length ? Object.assign({}, c, { equipe: eq }) : c;
+}
+
 function rEscalaEvento() {
   const el = document.getElementById('eq-content');
   if (!el || !escalaEventoAtual) return;
 
-  const contrato = (D.contratos||[]).find(c=>c.id===escalaEventoAtual.id);
+  const contrato = _eqComEquipe((D.contratos||[]).find(c=>c.id===escalaEventoAtual.id));
   const ev       = escalaEventoAtual;
   const escalas  = _escalasDoEvento(contrato || { id: ev.id, nome: ev.nome, data: ev.data });
 
@@ -1195,7 +1204,7 @@ function rEscalaEvento() {
 function abrirAddColabEvento() {
   if (!escalaEventoAtual) return;
 
-  const contrato = (D.contratos||[]).find(c=>c.id===escalaEventoAtual.id);
+  const contrato = _eqComEquipe((D.contratos||[]).find(c=>c.id===escalaEventoAtual.id));
   const maxEquipe = contrato?.equipe?.length
     ? contrato.equipe.reduce((s,e)=>s+(e.qtd||0),0)
     : (contrato?.equipeTotal || 0);
