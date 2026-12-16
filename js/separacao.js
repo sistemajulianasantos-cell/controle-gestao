@@ -99,7 +99,7 @@ function rSeparacoes() {
     return true;
   });
   lista.sort(function(a, b) {
-    if (f.ordem === 'nome') return (a.evento || '').localeCompare(b.evento || '', 'pt-BR');
+    if (f.ordem === 'nome') return (a.cliente || a.evento || '').localeCompare(b.cliente || b.evento || '', 'pt-BR');
     if (f.ordem === 'proximas') return (a.data || '9999').localeCompare(b.data || '9999');
     return (b.data || '').localeCompare(a.data || '');
   });
@@ -114,7 +114,7 @@ function rSeparacoes() {
   cont.innerHTML = lista.map(function(s) {
     return '<div class="sec" style="margin-bottom:10px">' +
       '<div class="sec-head" style="display:flex;align-items:center;gap:10px">' +
-        '<span class="sec-title">📋 ' + (s.evento||'—') + '</span>' +
+        '<span class="sec-title">📋 ' + (s.cliente||s.evento||'—') + '</span>' +
         '<span style="color:var(--text3);font-size:12px">' + (fd(s.data)||'') + '</span>' +
         '<span style="color:var(--text3);font-size:11px">' + (s.convidados||'—') + ' convidados</span>' +
         '<div style="margin-left:auto;display:flex;gap:6px">' +
@@ -149,7 +149,7 @@ function rSepNova() {
     .filter(function(p){ return !(D.separacoes||[]).some(function(s){ return s.producaoId === p.id; }); })
     .sort(function(a,b){ return (a.data||'').localeCompare(b.data||''); });
   var opts = producoes.map(function(p){
-    return '<option value="' + p.id + '">' + (p.evento||p.cliente||'—') + ' · ' + (fd(p.data)||'') + '</option>';
+    return '<option value="' + p.id + '">' + (p.cliente||p.nome||p.evento||'—') + ' · ' + (fd(p.data)||'') + '</option>';
   }).join('');
   cont.innerHTML = '<div style="padding:16px">' +
     '<label class="lbl" style="display:block;margin-bottom:6px">Selecionar evento *</label>' +
@@ -757,7 +757,7 @@ function sepCarregarProducao(prodId) {
 
   // ── Cabeçalho do evento
   var html = '<div style="background:var(--bg3);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px;border:1px solid var(--border);font-size:12px">' +
-    '<strong>' + (p.evento||p.cliente||'—') + '</strong> · ' + (fd(p.data)||'—') + ' · ' + (p.hrInicio||'—') + '–' + (p.hrFim||'—') + '<br>' +
+    '<strong>' + (p.cliente||p.nome||p.evento||'—') + '</strong> · ' + (fd(p.data)||'—') + ' · ' + (p.hrInicio||'—') + '–' + (p.hrFim||'—') + '<br>' +
     '<span style="color:var(--text3)">' + conv + ' convidados · ' + (p.local||'—') + '</span><br>' +
     '<span style="color:var(--text3)">Equipe: ' + equipeHtml + '</span>' +
   '</div>';
@@ -1550,7 +1550,7 @@ function editarSeparacao(id) {
         var pdata = (p && p.data) || s.data;
         var op = document.createElement('option');
         op.value = s.producaoId;
-        op.textContent = ((p && (p.evento||p.cliente)) || s.evento || '—') + ' · ' + ((typeof fd === 'function' && fd(pdata)) || '') +
+        op.textContent = ((p && (p.cliente||p.nome||p.evento)) || s.cliente || s.evento || '—') + ' · ' + ((typeof fd === 'function' && fd(pdata)) || '') +
           (pdata && pdata < _sepHojeStr() ? ' (passado)' : '');
         sel.appendChild(op);
       }
@@ -1629,7 +1629,7 @@ function imprimirSeparacao(id) {
     rodape += '<div class="full"><div class="st">OPCIONAIS</div><div style="font-size:10px;padding:2px 0;line-height:1.5">' + opcIncluidos.join('<br>') + '</div></div>';
   }
 
-  w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Separação — '+s.evento+'</title>' +
+  w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Separação — '+(s.cliente||s.evento||'')+'</title>' +
     '<style>' +
     'body{font-family:Arial,sans-serif;font-size:10px;margin:10mm 12mm;color:#111}' +
     'h2{font-size:13px;margin:0 0 2px}' +
@@ -1645,7 +1645,7 @@ function imprimirSeparacao(id) {
     '@media print{body{margin:8mm 10mm}}' +
     '</style>' +
     '</head><body>' +
-    '<h2>FOLHA DE SEPARAÇÃO — ' + (s.evento||'').toUpperCase() + '</h2>' +
+    '<h2>FOLHA DE SEPARAÇÃO — ' + (s.cliente||s.evento||'').toUpperCase() + '</h2>' +
     '<div class="sub">Data: ' + dataFmt + ' | Local: ' + (s.local||'—') + ' | Horário: ' + (s.hrInicio||'—') + ' às ' + (s.hrFim||'—') + '<br>' +
     'Convidados: ' + s.convidados + ' | Equipe: ' + s.totalEquipe + ' | Bartenders: ' + s.bartenders + ' | Itens: ' + _sepContaItensFolha(s) + '</div>' +
     '<div class="cols">' + grupos + '</div>' +
