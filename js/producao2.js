@@ -295,14 +295,59 @@ function salvarProducaoForm() {
   sv('producoes'); alert('Produção salva!'); setProdView('lista');
 }
 
+// Filtro da lista (12-16): ano, mês, período e busca. Fica na sessão.
+var _prodFiltro = { ano: '', mes: '', periodo: '', busca: '' };
+function _prodHojeISO() { const h = new Date(); return h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0'); }
+function prodFiltrar(campo, valor) { _prodFiltro[campo] = valor; _prodRenderItens(); }
+function prodLimparFiltro() { _prodFiltro = { ano: '', mes: '', periodo: '', busca: '' }; rProducoes(); }
+
 function rProducoes() {
   const lista = D.producoes || [];
   const cont = document.getElementById('prod-body');
   if (!cont) return;
   const barraModelo = typeof producaoModeloBarraHTML === 'function' ? producaoModeloBarraHTML() : '';
   if (!lista.length) { cont.innerHTML = '' + barraModelo + '<div style="text-align:center;color:var(--text3);padding:32px;font-size:13px">Nenhuma produção registrada. Clique em "+ Nova Produção".</div>'; return; }
-  cont.innerHTML = barraModelo;
-  [...lista].sort((a,b)=>(b.data||'').localeCompare(a.data||'')).forEach(p => {
+  const F = _prodFiltro;
+  const anos = [...new Set(lista.map(p => String(p.data || '').slice(0, 4)).filter(a => /^\d{4}$/.test(a)))].sort().reverse();
+  if (F.ano && anos.indexOf(F.ano) < 0) F.ano = '';
+  const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const opt = (v, t, sel) => `<option value="${v}"${sel === v ? ' selected' : ''}>${t}</option>`;
+  const esc = v => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const barraFiltro = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 14px">
+      <select class="inp" style="width:auto" onchange="prodFiltrar('ano',this.value)">${opt('', 'Todos os anos', F.ano)}${anos.map(a => opt(a, a, F.ano)).join('')}</select>
+      <select class="inp" style="width:auto" onchange="prodFiltrar('mes',this.value)">${opt('', 'Todos os meses', F.mes)}${MESES.map((m, i) => opt(String(i + 1).padStart(2, '0'), m, F.mes)).join('')}</select>
+      <select class="inp" style="width:auto" onchange="prodFiltrar('periodo',this.value)">${opt('', 'Todas as datas', F.periodo)}${opt('proximas', 'De hoje em diante', F.periodo)}${opt('passadas', 'Já passaram', F.periodo)}</select>
+      <input class="inp" type="text" style="flex:1;min-width:200px" placeholder="Buscar evento, cliente, proposta ou local" value="${esc(F.busca)}" oninput="prodFiltrar('busca',this.value)">
+      <button class="btn-sm" onclick="prodLimparFiltro()">Limpar</button>
+      <span id="prod-filtro-qtd" style="font-size:11px;color:var(--text3)"></span>
+    </div>`;
+  cont.innerHTML = barraModelo + barraFiltro + '<div id="prod-lista-itens"></div>';
+  _prodRenderItens();
+}
+
+function _prodRenderItens() {
+  const cont = document.getElementById('prod-lista-itens');
+  if (!cont) return;
+  const lista = D.producoes || [];
+  const F = _prodFiltro, hoje = _prodHojeISO();
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const busca = norm(F.busca).trim();
+  const filtrada = lista.filter(p => {
+    const d = String(p.data || '').slice(0, 10);
+    if (F.ano && d.slice(0, 4) !== F.ano) return false;
+    if (F.mes && d.slice(5, 7) !== F.mes) return false;
+    if (F.periodo === 'proximas' && !(d >= hoje)) return false;
+    if (F.periodo === 'passadas' && !(d && d < hoje)) return false;
+    if (busca && norm([p.evento, p.cliente, p.nome, p.proposta, p.local, p.tipo].join(' ')).indexOf(busca) < 0) return false;
+    return true;
+  });
+  const qtd = document.getElementById('prod-filtro-qtd');
+  if (qtd) qtd.textContent = filtrada.length === lista.length ? lista.length + ' produções' : filtrada.length + ' de ' + lista.length + ' produções';
+  cont.innerHTML = filtrada.length ? '' : '<div style="text-align:center;color:var(--text3);padding:32px;font-size:13px">Nenhuma produção com esse filtro.</div>';
+  // De hoje em diante: do mais próximo ao mais distante; o resto, mais recente primeiro.
+  const crescente = F.periodo === 'proximas';
+  filtrada.sort((a,b)=> crescente ? (a.data||'').localeCompare(b.data||'') : (b.data||'').localeCompare(a.data||'')).forEach(p => {
     const div = document.createElement('div');
     div.className = 'sec'; div.style.marginBottom = '14px';
     const equipeHtml = (p.equipe||[]).length ? p.equipe.map(e=>`<span style="margin-right:12px">${e.qtd} ${e.cargo}</span>`).join('') : (p.equipeTexto||'—');
