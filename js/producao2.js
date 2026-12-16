@@ -62,7 +62,13 @@ function rFormProducao() {
   const cont = document.getElementById('prodview-nova');
   if (!cont) return;
   // Montar lista de contratos disponíveis
-  const contratos = (D.contratos||[]).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  // 12-16: só contrato de hoje em diante (antigo não precisa de produção nova),
+  // do mais próximo para o mais distante. slice: não reordena D.contratos.
+  const _h = new Date();
+  const hojeISO = _h.getFullYear() + '-' + String(_h.getMonth() + 1).padStart(2, '0') + '-' + String(_h.getDate()).padStart(2, '0');
+  const contratos = (D.contratos||[])
+    .filter(c => c.status !== 'cancelado' && String(c.data || '').slice(0, 10) >= hojeISO)
+    .slice().sort((a,b)=>(a.data||'').localeCompare(b.data||''));
   const optsContratos = contratos.map(c=>`<option value="${c.id}">${c.nome||c.nomeEvento||'—'} · ${c.tipo||''} · ${fd(c.data)||''}</option>`).join('');
 
   cont.innerHTML = `
