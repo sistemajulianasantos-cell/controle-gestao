@@ -353,7 +353,7 @@ function _prodRenderItens() {
     const equipeHtml = (p.equipe||[]).length ? p.equipe.map(e=>`<span style="margin-right:12px">${e.qtd} ${e.cargo}</span>`).join('') : (p.equipeTexto||'—');
     div.innerHTML = `
       <div class="sec-head" style="display:flex;align-items:center;gap:10px">
-        <span class="sec-title">🎉 ${p.evento||p.cliente||'—'}</span>
+        <span class="sec-title">🎉 ${p.cliente||p.nome||p.evento||'—'}</span>
         <span style="color:var(--text3);font-size:12px">${fd(p.data)||''}</span>
         <div style="margin-left:auto;display:flex;gap:6px">
           <button class="btn-sm" style="background:var(--blue)" onclick="gerarWordProducao('${p.id}')">Word</button>

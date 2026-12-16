@@ -56,7 +56,7 @@ function rCardapioProducao() {
     '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
       '<button class="btn" onclick="setProdView(\'lista\')" style="background:var(--bg3)">Voltar</button>' +
       '<div><div style="font-size:14px;font-weight:600">Cardápio</div>' +
-      '<div style="font-size:11px;color:var(--text3)">' + _pcardEsc((p.evento || p.cliente || '') + ' · ' + (fd(p.data) || '')) + '</div></div>' +
+      '<div style="font-size:11px;color:var(--text3)">' + _pcardEsc((p.cliente || p.nome || p.evento || '') + ' · ' + (fd(p.data) || '')) + '</div></div>' +
     '</div>' +
     '<div class="sec" style="padding:14px 16px;margin-bottom:14px">' +
       '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">' +

@@ -125,7 +125,7 @@ function rFechamentoProducao() {
     '<div class="no-print" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
       '<button class="btn" onclick="setProdView(\'lista\')" style="background:var(--bg3)">Voltar</button>' +
       '<div><div style="font-size:14px;font-weight:600">Folha de Fechamento</div>' +
-      '<div style="font-size:11px;color:var(--text3)">' + _pfechEsc((p.evento || p.cliente || '') + ' · ' + (fd(p.data) || '')) + ' · clique no texto para ajustar antes de imprimir</div></div>' +
+      '<div style="font-size:11px;color:var(--text3)">' + _pfechEsc((p.cliente || p.nome || p.evento || '') + ' · ' + (fd(p.data) || '')) + ' · clique no texto para ajustar antes de imprimir</div></div>' +
       '<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-left:auto;cursor:pointer">' +
         '<input type="checkbox" style="width:auto;margin:0" ' + (_pfechPreencher ? 'checked' : '') + ' onchange="_pfechPreencher=this.checked;rFechamentoProducao()"> Preencher quantidade inicial</label>' +
       '<button class="btn" onclick="rFechamentoProducao()" style="background:var(--bg3)" title="Desfaz o que foi editado na tela">Refazer</button>' +
@@ -222,7 +222,7 @@ function imprimirFechamentoProducao() {
   var w = window.open('', '_blank');
   if (!w) { alert2('O navegador bloqueou a janela de impressão — libere pop-ups para este site.', 'error'); return; }
   w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' +
-    _pfechEsc('Fechamento - ' + (p.evento || p.cliente || '') + ' - ' + (fd(p.data) || '')) + '</title>' +
+    _pfechEsc('Fechamento - ' + (p.cliente || p.nome || p.evento || '') + ' - ' + (fd(p.data) || '')) + '</title>' +
     '<style>body{background:#fff;margin:0;padding:16px}' + _PFECH_CSS + '</style></head><body>' + copia.innerHTML +
     '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>');
   w.document.close();
