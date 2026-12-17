@@ -435,7 +435,7 @@ function _lcCalcular() {
       base[ik].total += q;
       base[ik].antes += plano.antes * porRend;
       plano.mes.forEach(function(pq, i) { base[ik].porMes[i] += pq * porRend; });
-      base[ik].festas.push({ evento: 'Para produzir ' + qtd + ' ' + (f.unidadeRendimento || 'un') + ' de ' + _cuInfo(mapa, mk).nome, data: '', qtd: q, forn: 'producao' });
+      base[ik].festas.push({ evento: 'Para produzir ' + qtd + ' ' + (f.unidadeRendimento || 'un') + ' de ' + _cuInfo(mapa, mk).nome, data: '', qtd: q, forn: 'producao', mix: _cuInfo(mapa, mk).nome, qtdPer: plano.mes.reduce(function(t, pq) { return t + pq; }, 0) * porRend });
     });
   };
   Object.keys(fichas).forEach(processar);
@@ -721,8 +721,15 @@ function _lcOrdenarGrupo(linhas) {
     return fa.localeCompare(fb, 'pt-BR') || a.info.nome.localeCompare(b.info.nome, 'pt-BR');
   });
 }
+// "inclui 15 p/ Negroni Engarrafado" — parte do item que vai para mix (receita).
+function _lcParaMix(l) {
+  var por = {};
+  (l.festas || []).forEach(function(f) { if (f.forn === 'producao' && f.mix) por[f.mix] = (por[f.mix] || 0) + (f.qtdPer != null ? f.qtdPer : f.qtd); });
+  return Object.keys(por).filter(function(m) { return por[m] > 0.009; }).map(function(m) { return 'inclui ' + _cuNum(Math.ceil(por[m] - 1e-9)) + ' p/ produzir ' + m; }).join(' · ');
+}
 function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
-  linhas = _lcOrdenarGrupo(linhas);
+  // Mix não aparece como linha: os insumos da receita já estão na lista.
+  linhas = _lcOrdenarGrupo(linhas.filter(function(l) { return !l.ficha; }));
   var porFornecedor = _lcAgrupar === 'fornecedor';
   var porCat = {}, ordem = [];
   linhas.forEach(function(l) {
@@ -756,7 +763,8 @@ function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
   ordem.forEach(function(cat) {
     html += '<tr><td colspan="' + (antesRot ? 7 : 6) + '" style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)">' + _cuEsc(cat) + '</td></tr>';
     porCat[cat].itens.forEach(function(l) {
-      html += '<tr><td>' + _cuEsc(l.info.nome) + '</td>' +
+      var pm = _lcParaMix(l);
+      html += '<tr><td>' + _cuEsc(l.info.nome) + (pm ? '<div style="font-size:10px;color:var(--amber)">' + _cuEsc(pm) + '</div>' : '') + '</td>' +
         '<td style="font-size:11px;color:var(--text2)"' + (!porFornecedor && l.forn && l.forn.data ? ' title="Última NF: ' + _cuEsc(fd(l.forn.data) || l.forn.data) + '"' : '') + '>' +
           (porFornecedor ? _cuEsc(l.cat) : (_lcFornNome(l) ? _cuEsc(_lcFornNome(l)) : '<span style="color:var(--text3)">—</span>')) + '</td>' +
         '<td style="text-align:right;font-family:var(--mono)" title="' + (l.minimo ? 'Festas: ' + _cuDec(_lcNoPer(l)) + ' + mínimo ' + _cuDec(l.minimo) : 'Soma das festas do período') + '">' + _lcQtdPlano(_lcNoPer(l) + l.minimo, l.info.ins) + '</td>' +
@@ -963,12 +971,8 @@ function _lcTextoLista() {
     if (g !== cat) { if (cat !== null) linhas.push(''); cat = g; linhas.push(String(cat).toUpperCase()); }
     var quando = u.meses && u.meses.length > 1 && l.plano ? [].concat(l.plano.antes ? ['antes: ' + _cuNum(l.plano.antes)] : [], l.plano.mes.map(function(q, i) { return q > 0 ? 'até ' + _cuLabel(u.meses[i]) + ': ' + _cuNum(q) : ''; }).filter(Boolean)) : [];
     linhas.push('- ' + l.info.nome + ': comprar ' + _lcQtdTxtSimples(l.comprar, l.info.ins) + ' (precisa ' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + ', tem ' + (l.est != null ? _cuNum(l.est) : '0') + (l.antes > 0.009 ? ', sai antes ' + _cuNum(Math.ceil(l.antes - 1e-9)) : '') + ')' +
-      (quando.length > 1 ? ' — ' + quando.join(' · ') : ''));
+      (quando.length > 1 ? ' — ' + quando.join(' · ') : '') + (_lcParaMix(l) ? ' [' + _lcParaMix(l) + ']' : ''));
   });
-  if (u.produzir.length) {
-    linhas.push('', 'MIX A PRODUZIR (insumos já estão na lista acima)');
-    u.produzir.forEach(function(l) { linhas.push('- ' + l.info.nome + ': produzir ' + _cuNum(l.produzir)); });
-  }
   return linhas.join('\n');
 }
 
@@ -1034,7 +1038,8 @@ function lcImprimir() {
     var itens = porCat[cat];
     corpo += '<tr><td colspan="' + (analitico ? 9 : 7) + '" class="grupo">' + _cuEsc(cat) + ' <span>(' + itens.length + ' ' + (itens.length === 1 ? 'item' : 'itens') + ')</span></td></tr>';
     itens.forEach(function(l) {
-      corpo += '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + '</td>' +
+      var pm = _lcParaMix(l);
+      corpo += '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + (pm ? '<div style="font-size:9px;font-weight:normal;color:#8a5a00">' + _cuEsc(pm) + '</div>' : '') + '</td>' +
         '<td class="leve">' + _cuEsc(agForn ? l.cat : (_lcFornNome(l) || '—')) + '</td>' + (analitico ? '<td></td><td></td>' : '') +
         '<td class="n leve">' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + '</td>' +
         '<td class="n leve">' + (l.est != null ? _cuNum(l.est) : '0') + (l.antes > 0.009 ? ' <span style="color:#888">(−' + _cuNum(Math.ceil(l.antes - 1e-9)) + ' antes)</span>' : '') + '</td>' +
@@ -1045,7 +1050,7 @@ function lcImprimir() {
   });
 
   var blocoProd = '';
-  if (u.produzir.length) {
+  if (analitico && u.produzir.length) {
     blocoProd = '<h2>Mix a produzir</h2><div class="nota">Os insumos destes mix já estão somados na lista acima, pela receita do mix.</div>' +
       '<table><thead><tr><th></th><th>Mix</th>' + (analitico ? '<th class="n">Convidados</th><th>Bebidas</th>' : '') + '<th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Produzir</th></tr></thead><tbody>' +
       u.produzir.map(function(l) {
