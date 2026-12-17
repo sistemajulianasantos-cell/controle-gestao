@@ -58,6 +58,20 @@ function parsearTextoProducao(txt) {
   };
 }
 
+function _prodNomeNorm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function _prodDoContrato(c) {
+  const dia = String(c.data || '').slice(0, 10);
+  // Só o nome do cliente: "Casamento" no mesmo dia não pode casar dois clientes.
+  const nomes = [c.nome].map(_prodNomeNorm).filter(n => n.length >= 4);
+  return (D.producoes || []).find(p => {
+    if (p.contratoId) return p.contratoId === c.id;
+    if (String(p.data || '').slice(0, 10) !== dia) return false;
+    const tipo = _prodNomeNorm(p.tipo);
+    const pn = [p.cliente, p.nome, p.evento].map(_prodNomeNorm).filter(n => n.length >= 4 && n !== tipo);
+    return pn.some(a => nomes.some(b => a === b || a.indexOf(b) === 0 || b.indexOf(a) === 0));
+  }) || null;
+}
+
 function rFormProducao() {
   const cont = document.getElementById('prodview-nova');
   if (!cont) return;
@@ -66,8 +80,11 @@ function rFormProducao() {
   // do mais próximo para o mais distante. slice: não reordena D.contratos.
   const _h = new Date();
   const hojeISO = _h.getFullYear() + '-' + String(_h.getMonth() + 1).padStart(2, '0') + '-' + String(_h.getDate()).padStart(2, '0');
+  // 12-17: contrato que já tem produção não aparece (pela ligação contratoId,
+  // ou mesmo dia + nome do cliente parecido — produção antiga não guardava o id).
   const contratos = (D.contratos||[])
     .filter(c => c.status !== 'cancelado' && String(c.data || '').slice(0, 10) >= hojeISO)
+    .filter(c => !_prodDoContrato(c))
     .slice().sort((a,b)=>(a.data||'').localeCompare(b.data||''));
   const optsContratos = contratos.map(c=>`<option value="${c.id}">${c.nome||c.nomeEvento||'—'} · ${c.tipo||''} · ${fd(c.data)||''}</option>`).join('');
 
@@ -277,8 +294,11 @@ function salvarProducaoForm() {
   const equipeLinhas = get('pf-equipe').split('\n').filter(Boolean);
   const equipe = equipeLinhas.map(l => { const m = l.match(/^(\d+)\s+(.+)/); return m ? { qtd: parseInt(m[1]), cargo: m[2].trim().toUpperCase() } : null; }).filter(Boolean);
   if (!D.producoes) D.producoes = [];
+  // Contrato escolhido em "Importar de contrato" (mesmo dia): guarda a ligação.
+  const _cSel = (D.contratos||[]).find(c => c.id === get('prod-contrato-sel'));
+  const contratoId = _cSel && String(_cSel.data||'').slice(0,10) === get('pf-data') ? _cSel.id : '';
   D.producoes.push({
-    id: 'PRD'+Date.now(), proposta: get('pf-proposta'), evento, nomeEvento: evento,
+    id: 'PRD'+Date.now(), contratoId, proposta: get('pf-proposta'), evento, nomeEvento: evento,
     tipo: get('pf-tipo'), nome: get('pf-nome'), cliente: get('pf-nome'),
     data: get('pf-data'), convidados: get('pf-convidados'), local: get('pf-local'),
     transporte: get('pf-transporte'), pecas: get('pf-pecas'), cerimonial: get('pf-cerimonial'),
