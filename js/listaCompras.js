@@ -191,7 +191,7 @@ function _lcEstimarFolha(p) {
     });
   });
   return { id: 'est_' + p.id, data: p.data || '', cliente: (p.cliente || p.nome || p.evento || '—'), convidados: conv,
-    itens: itens, fornecedores: forn, estimada: true, nCoq: fichas.length, semProducao: !!p.semProducao };
+    itens: itens, fornecedores: forn, estimada: true, fonte: p, nCoq: fichas.length, semProducao: !!p.semProducao };
 }
 
 // Campo "Bebidas do cliente" do contrato/produção → quais linhas da
@@ -209,6 +209,45 @@ function _lcBebidaDoCliente(texto) {
     var nomes = [item].concat(ins ? [ins.nome].concat(ins.aliases || []) : []).map(norm).filter(function(n) { return n.length >= 4; });
     return nomes.some(function(n) { return (' ' + t + ' ').indexOf(' ' + n + ' ') >= 0; });
   };
+}
+
+// Eventos do período em que o cliente traz bebida: marcada Cliente na folha
+// e/ou campo "Bebidas do cliente" da produção/contrato preenchido.
+function _lcTextoClienteValido(t) {
+  var n = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return !!n && !/^(nao|nenhum|nenhuma|sem|-|—|0|n\/a)\b/.test(n);
+}
+function _lcEventosCliente(lista, iniPer) {
+  var out = [];
+  lista.forEach(function(s) {
+    if (_lcFolhasFora[s.id]) return;
+    var p = s.estimada ? s.fonte : (s.producaoId ? (D.producoes || []).find(function(x) { return x.id === s.producaoId; }) : null);
+    var c = null;
+    if (p && p.contratoId) c = (D.contratos || []).find(function(x) { return x.id === p.contratoId; }) || null;
+    if (!c && p && !p.semProducao && typeof _sepContratoDaProducao === 'function') c = _sepContratoDaProducao(p);
+    var texto = (p && p.bebidasCliente) || (c && c.bebidasCliente) || '';
+    if (!_lcTextoClienteValido(texto)) texto = '';
+    var itens = [], forn = s.fornecedores || {};
+    Object.keys(forn).forEach(function(cat) {
+      Object.keys(forn[cat] || {}).forEach(function(nome) {
+        if (String(forn[cat][nome] || '').toLowerCase() !== 'cliente') return;
+        var q = parseFloat(((s.itens || {})[cat] || {})[nome]) || 0;
+        var ins = typeof buscarInsumoPorNome === 'function' ? buscarInsumoPorNome(nome) : null;
+        itens.push({ nome: ins ? ins.nome : nome, qtd: q });
+      });
+    });
+    if (!itens.length && !texto) return;
+    var src = p || c || {};
+    var hi = src.hrInicio || (c && c.hrInicio) || '', hf = src.hrFim || (c && c.hrFim) || '';
+    var dur = (typeof prodDuracaoNum === 'function' ? prodDuracaoNum(src) : '') || src.duracao || (c && c.duracao) || '';
+    out.push({ id: s.id, data: s.data || '', evento: s.cliente || s.evento || (p && (p.cliente || p.nome)) || '—',
+      conv: Number(s.convidados || (p && p.convidados) || (c && c.convidados)) || 0,
+      horario: hi ? hi + (hf ? '–' + hf : '') : '', duracao: dur, local: (p && p.local) || (c && c.local) || '',
+      texto: texto, itens: itens.sort(function(a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); }),
+      estimada: !!s.estimada, antes: String(s.data || '').slice(0, 7) < iniPer,
+      confere: !!texto && !itens.length && !s.estimada });
+  });
+  return out.sort(function(a, b) { return (a.data || '').localeCompare(b.data || ''); });
 }
 
 function _lcLinhaNova(k, nome, cat, nMeses) {
@@ -427,7 +466,8 @@ function _lcCalcular() {
     return { k: k, info: info, cat: _cuCatDe(info), total: c.total, festas: c.festas, est: est, romero: romero, sobra: sobra,
       faltaria: Math.max(0, Math.ceil(c.total - sobra - 1e-9)) };
   });
-  return { per: per, linhas: linhas, semCad: semCad, nCliente: soma.nCliente, clientes: clientes, conectado: conectado,
+  var eventosCliente = _lcEventosCliente(per.antes.concat(per.estAntes, per.folhas, per.estNo), ini);
+  return { per: per, linhas: linhas, semCad: semCad, nCliente: soma.nCliente, clientes: clientes, eventosCliente: eventosCliente, conectado: conectado,
     nFichas: Object.keys(fichas).length,
     nFichasGestao: Object.keys(fichas).filter(function(k) { return fichas[k].doGestao; }).length };
 }
@@ -453,6 +493,7 @@ function _lcRender(cont) {
     produzir: visiveis.filter(function(l) { return l.produzir > 0; }), todas: visiveis,
     folhas: r.per.antes.concat(r.per.estAntes, r.per.folhas, r.per.estNo).filter(function(s) { return !_lcFolhasFora[s.id]; }),
     clientes: r.clientes.filter(function(c) { return !fora[c.cat] && (!busca || _cuFiltraBusca([c.k], mapa, busca).length); }),
+    eventosCliente: r.eventosCliente,
     antesRot: _lcAntesRot(r.per), temAntes: r.per.antes.length + r.per.estAntes.length > 0 };
 
   var aComprar = _lcUltima.linhas;
@@ -540,7 +581,7 @@ function _lcRender(cont) {
   html += '<div class="sec" style="padding:0;overflow-x:auto">' +
     '<div style="display:flex;gap:8px;padding:10px 14px;align-items:center;flex-wrap:wrap">' +
       '<span class="sec-title" style="font-size:13px">Lista de compras — ' + nomeMes + '</span>' +
-      btnModo('sintetico', 'Sintético') + btnModo('analitico', 'Analítico') + btnModo('previsao', 'Previsão mês a mês') + btnModo('clientes', 'Bebidas do cliente (' + _lcUltima.clientes.length + ')') +
+      btnModo('sintetico', 'Sintético') + btnModo('analitico', 'Analítico') + btnModo('previsao', 'Previsão mês a mês') + btnModo('clientes', 'Bebidas do cliente (' + _lcUltima.eventosCliente.length + ' evento' + (_lcUltima.eventosCliente.length === 1 ? '' : 's') + ')') +
       (semEstoque ? '<span style="font-size:11px;color:var(--amber)">' + semEstoque + ' item(ns) não achados no estoque (contam como 0)</span>' : '') +
       '<div style="margin-left:auto;display:flex;gap:6px">' +
         '<button class="btn-sm" style="background:var(--bg3);border:1px solid var(--border2)" onclick="lcCopiar()">Copiar lista</button>' +
@@ -549,7 +590,7 @@ function _lcRender(cont) {
     '</div>';
 
   if (_lcModo === 'clientes') {
-    html += _lcHtmlClientes(_lcUltima.clientes, ordemCat);
+    html += _lcHtmlEventosCliente(_lcUltima.eventosCliente, false) + (_lcUltima.clientes.length ? _lcHtmlClientes(_lcUltima.clientes, ordemCat) : '');
   } else if (!visiveis.length) {
     html += '<div style="padding:20px;text-align:center;color:var(--text3);font-size:13px">' +
       (r.linhas.length ? (_lcSoComprar ? 'O estoque cobre tudo o que as folhas pedem.' : 'Nada com esse filtro.') : 'Nenhum item nas folhas deste período.') + '</div>';
@@ -562,9 +603,9 @@ function _lcRender(cont) {
   }
   html += '</div>';
 
-  if (_lcModo !== 'clientes' && _lcUltima.clientes.length) {
+  if (_lcModo !== 'clientes' && _lcUltima.eventosCliente.length) {
     var nRisco = _lcUltima.clientes.filter(function(c) { return c.faltaria > 0; }).length;
-    html += '<div style="font-size:12px;margin:8px 2px;color:var(--text2)">' + _lcUltima.clientes.length + ' bebida(s) que o cliente traz — fora da compra' +
+    html += '<div style="font-size:12px;margin:8px 2px;color:var(--text2)">' + _lcUltima.eventosCliente.length + ' evento(s) com bebida do cliente — fora da compra' +
       (nRisco ? ', <span style="color:var(--red)">' + nRisco + ' sem estoque se o cliente desistir</span>' : '') +
       '. <a href="#" onclick="_lcModo=\'clientes\';rCompraUso();return false" style="color:var(--blue)">Ver Bebidas do cliente</a></div>';
   }
@@ -784,6 +825,39 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
 // Bebidas que o cliente traz (marcadas Cliente na folha, ou "Bebidas do
 // cliente" do contrato nos estimados): não entram na compra, mas se o cliente
 // mudar de ideia a Romero precisa ter. Mostra quanto faltaria.
+// Tabela por evento: data, horário, convidados, local e o que o cliente traz.
+function _lcHtmlEventosCliente(evs, impressao) {
+  if (!evs.length) {
+    return impressao ? '' : '<div style="padding:20px;font-size:12px;color:var(--text3)">Nenhum evento do período com bebida do cliente.<br>Entra aqui o evento que tem bebida marcada como <b>Cliente</b> na Folha de Separação ou o campo <b>Bebidas do cliente</b> preenchido na Produção/Contrato.</div>';
+  }
+  var nConf = evs.filter(function(e) { return e.confere; }).length;
+  var bebTxt = function(e) {
+    var h = e.itens.map(function(i) { return _cuEsc(i.nome) + (i.qtd > 0 ? ' <b>' + _cuDec(i.qtd) + '</b>' : ''); }).join('<br>');
+    if (e.texto) h += (h ? '<div style="margin-top:3px;color:' + (impressao ? '#666' : 'var(--text3)') + '">' : '<div>') + 'Contrato: ' + _cuEsc(e.texto).replace(/\n/g, '<br>') + '</div>';
+    return h;
+  };
+  var linhas = evs.map(function(e) {
+    var obs = [];
+    if (e.antes) obs.push('antes do período');
+    if (e.estimada) obs.push('sem folha (estimado)');
+    if (e.confere) obs.push('folha sem bebida marcada Cliente — confira a folha');
+    return '<tr' + (impressao ? ' class="item"' : '') + '>' +
+      '<td' + (impressao ? '' : ' style="white-space:nowrap"') + '>' + _cuEsc(fd(e.data) || e.data) + '</td>' +
+      '<td>' + _cuEsc(e.evento) + (e.local ? '<div style="font-size:10px;color:' + (impressao ? '#666' : 'var(--text3)') + '">' + _cuEsc(e.local) + '</div>' : '') + '</td>' +
+      '<td' + (impressao ? ' class="n"' : ' style="text-align:right;font-family:var(--mono)"') + '>' + (e.conv || '—') + '</td>' +
+      '<td' + (impressao ? '' : ' style="white-space:nowrap"') + '>' + (_cuEsc(e.horario) || '—') + (e.duracao ? '<div style="font-size:10px;color:' + (impressao ? '#666' : 'var(--text3)') + '">' + _cuEsc(String(e.duracao)) + (/^\d+([.,]\d+)?$/.test(String(e.duracao)) ? ' h' : '') + '</div>' : '') + '</td>' +
+      '<td>' + bebTxt(e) + '</td>' +
+      '<td style="font-size:11px;color:' + (e.confere ? (impressao ? '#a33' : 'var(--red)') : (impressao ? '#666' : 'var(--text3)')) + '">' + _cuEsc(obs.join(' · ')) + '</td></tr>';
+  }).join('');
+  var cab = '<tr><th style="text-align:left">Data</th><th style="text-align:left">Cliente</th><th' + (impressao ? ' class="n"' : ' style="text-align:right"') + '>Convidados</th><th style="text-align:left">Horário</th><th style="text-align:left">Bebidas do cliente</th><th style="text-align:left">Obs.</th></tr>';
+  if (impressao) return '<h2>Eventos com bebida do cliente</h2><table><thead>' + cab + '</thead><tbody>' + linhas + '</tbody></table>';
+  return '<div class="sec" style="padding:0;overflow-x:auto;border-left:3px solid var(--purple)">' +
+    '<div style="padding:10px 14px"><div style="font-size:13px;font-weight:600">Eventos com bebida do cliente — ' + evs.length +
+      (nConf ? ' <span style="color:var(--red);font-size:12px">' + nConf + ' com folha sem bebida marcada Cliente</span>' : '') + '</div>' +
+      '<div style="font-size:11px;color:var(--text3);margin-top:2px">Quantidade = o que está na Folha de Separação marcado Cliente. "Contrato" = texto do campo Bebidas do cliente. Embaixo: quanto faltaria em estoque se o cliente desistir.</div></div>' +
+    '<table class="tbl" style="width:100%;font-size:12px"><thead>' + cab + '</thead><tbody>' + linhas + '</tbody></table></div>';
+}
+
 function _lcHtmlClientes(lista, ordemCat, impressao) {
   if (!lista.length) return impressao ? '' : '<div style="padding:20px;font-size:12px;color:var(--text3)">Nenhuma bebida do cliente nas festas do período.<br>Para aparecer aqui: na Folha de Separação, marque a bebida como <b>Cliente</b>; nos eventos ainda sem folha, preencha <b>Bebidas do cliente</b> no contrato (texto geral como "Bebidas fornecidas pelo cliente" vale para todas as alcoólicas, ou cite as marcas).</div>';
   lista = lista.slice().sort(function(a, b) { return (b.faltaria > 0) - (a.faltaria > 0) || ordemCat(a.cat, b.cat) || a.info.nome.localeCompare(b.info.nome, 'pt-BR'); });
@@ -900,7 +974,7 @@ function _lcLinhasFestasImpressao(l, pulo, resto) {
 function lcImprimir() {
   var u = _lcUltima;
   var soClientes = u && u.modo === 'clientes';
-  if (soClientes && !(u.clientes || []).length) { alert('Nenhuma bebida do cliente no período.'); return; }
+  if (soClientes && !(u.eventosCliente || []).length) { alert('Nenhum evento com bebida do cliente no período.'); return; }
   if (!u || (!soClientes && !u.linhas.length && !u.produzir.length)) { alert('Nada a comprar na lista.'); return; }
   var analitico = u.modo === 'analitico';
   var previsao = u.modo === 'previsao';
@@ -968,7 +1042,7 @@ function lcImprimir() {
     '<div class="topo"><div><h1>' + _cuEsc(titulo) + '</h1>' +
       '<div class="sub">' + _cuEsc(nomeMes) + ' · ' + u.folhas.length + ' festa' + (u.folhas.length === 1 ? '' : 's') +
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
-    (soClientes ? _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true).replace(/^<h2>[^<]*<\/h2>/, '') : previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true) +
+    (soClientes ? _lcHtmlEventosCliente(u.eventosCliente, true).replace(/^<h2>[^<]*<\/h2>/, '') + _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true) : previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true) +
       '<div class="rodape">Em cada mês: quanto as folhas usam e, embaixo, quanto precisa estar comprado/produzido antes daquele mês (já descontado o estoque de hoje). Total estimado: ' + fR(valorTotal) + '</div>' :
     '<table><thead><tr><th></th><th>Item</th><th>' + (agForn ? 'Categoria' : 'Fornecedor') + '</th>' + (analitico ? '<th class="n">Convidados</th><th>Bebidas</th>' : '') + '<th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
       corpo +
