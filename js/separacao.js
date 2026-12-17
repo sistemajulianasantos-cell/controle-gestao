@@ -1291,12 +1291,41 @@ function sepSetBebidaOverride(prodId, fichaId, itemNomeOriginal, novoNome) {
 // Sem orçamento, tenta o texto do cardápio do contrato/produção, mas só linha
 // (ou item separado por vírgula) que seja exatamente o nome de uma ficha.
 // Devolve { ids, faltando, origem } ou null se não achou nada.
+// Produção antiga não guarda contratoId (12-17): acha o contrato pelo mesmo
+// dia + nome do cliente (sem acento/maiúscula; um começa com o outro).
+function _sepContratoDaProducao(p) {
+  if (!p) return null;
+  if (p.contratoId) return (D.contratos || []).find(function(x) { return x.id === p.contratoId; }) || null;
+  var norm = function(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+  var dia = String(p.data || '').slice(0, 10);
+  var tipo = norm(p.tipo);
+  var pn = [p.cliente, p.nome, p.evento].map(norm).filter(function(n) { return n.length >= 4 && n !== tipo; });
+  if (!dia || !pn.length) return null;
+  var achados = (D.contratos || []).filter(function(c) {
+    if (c.status === 'cancelado' || String(c.data || '').slice(0, 10) !== dia) return false;
+    var cn = norm(c.nome);
+    return cn.length >= 4 && pn.some(function(a) { return a === cn || a.indexOf(cn) === 0 || cn.indexOf(a) === 0; });
+  });
+  return achados.length === 1 ? achados[0] : null;
+}
+
+// Linha do cardápio → nome do coquetel: "- Aperol Spritz (Aperol, espumante)"
+// → "Aperol Spritz". Linha de título ("Coquetéis:") fica de fora.
+function _sepNomesDoCardapio(txt) {
+  return String(txt || '').split(/\n|;/).map(function(l) {
+    l = l.replace(/^[\s\-•*\d.)]+/, '').trim();
+    if (!l || /:\s*$/.test(l)) return '';
+    return l.replace(/\s*[(\[].*$/, '').replace(/\s+[–—-]\s+.*$/, '').trim();
+  }).filter(Boolean);
+}
+
 function _sepCoqueteisDoContrato(p) {
   if (!p) return null;
-  var c = p.contratoId ? (D.contratos || []).find(function(x) { return x.id === p.contratoId; }) : null;
+  var c = _sepContratoDaProducao(p);
+  var cid = c ? c.id : '';
   var orc = null;
   if (c && c.orcamentoId) orc = (D.orcamentos || []).find(function(o) { return o.id === c.orcamentoId; }) || null;
-  if (!orc && p.contratoId) orc = (D.orcamentos || []).find(function(o) { return o.contratoId === p.contratoId; }) || null;
+  if (!orc && cid) orc = (D.orcamentos || []).find(function(o) { return o.contratoId === cid; }) || null;
   var nomes = [];
   var origem = '';
   if (orc && typeof _orcCoqueteisOrdem === 'function') {
@@ -1304,16 +1333,21 @@ function _sepCoqueteisDoContrato(p) {
     if (nomes.length) origem = 'orçamento' + (orc.numeroProposta ? ' ' + orc.numeroProposta : '');
   }
   if (!nomes.length) {
-    var txt = (c && (c.coqueteisTexto || c.cardapio)) || p.cardapio || '';
-    nomes = txt.split(/\n|,|;/).map(function(s) { return s.replace(/^[\s\-•*\d.)]+/, '').trim(); }).filter(Boolean);
+    nomes = _sepNomesDoCardapio(c && (c.coqueteisTexto || c.cardapio));
+    if (!nomes.length) nomes = _sepNomesDoCardapio(p.cardapio);
     if (nomes.length) origem = 'cardápio do contrato';
   }
   if (!nomes.length) return null;
   var porNome = {};
   (D.fichas || []).forEach(function(f) { porNome[_sepNormNome(f.nome)] = f.id; });
   var ids = [], faltando = [];
+  // Sem nome exato: a ficha de nome mais longo com que a linha começa
+  // ("Caipivodka de limões com rapadura" → ficha "Caipivodka de limões").
+  var chavesFicha = Object.keys(porNome).filter(Boolean).sort(function(a, b) { return b.length - a.length; });
   nomes.forEach(function(n) {
-    var id = porNome[_sepNormNome(n)];
+    var nk = _sepNormNome(n);
+    var id = porNome[nk];
+    if (!id) { var k = chavesFicha.find(function(fk) { return fk.length >= 4 && nk.indexOf(fk) === 0 && /^[\s\/,-]?/.test(nk.charAt(fk.length)) && (nk.length === fk.length || /[^a-z0-9]/i.test(nk.charAt(fk.length))); }); if (k) id = porNome[k]; }
     if (id) { if (ids.indexOf(id) === -1) ids.push(id); }
     else if (origem.indexOf('orçamento') === 0) faltando.push(n); // texto livre: não acusa linha que não é coquetel
   });
