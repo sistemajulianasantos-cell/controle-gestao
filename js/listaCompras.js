@@ -727,9 +727,9 @@ function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
 function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
   var cliPorK = {};
   (clientes || []).forEach(function(c) { cliPorK[c.k] = c; });
-  var nCol = (_lcComMinimo ? 7 : 6) + (antesRot ? 1 : 0);
+  var nCol = (_lcComMinimo ? 9 : 8) + (antesRot ? 1 : 0);
   var html = '<table class="tbl" style="width:100%;font-size:12px"><thead><tr>' +
-    '<th style="text-align:left">Item / festa</th><th style="text-align:right">Necessário</th><th style="text-align:right">Estoque hoje</th>' +
+    '<th style="text-align:left">Item / festa</th><th style="text-align:right">Convidados</th><th style="text-align:left">Bebidas</th><th style="text-align:right">Necessário</th><th style="text-align:right">Estoque hoje</th>' +
     (antesRot ? '<th style="text-align:right">' + _cuEsc(antesRot) + '</th>' : '') +
     (_lcComMinimo ? '<th style="text-align:right">Mínimo</th>' : '') +
     '<th style="text-align:right">Comprar</th><th style="text-align:right">Preço</th><th style="text-align:right">Valor estimado</th></tr></thead><tbody>';
@@ -747,7 +747,7 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
       ? '<span title="' + _cuEsc(l.preco.fonte) + '">' + fR(l.preco.valor) + (l.preco.porCx ? '/cx' : '') + '</span>'
       : '<span style="font-size:10px;color:var(--amber)">sem preço</span>';
     html += '<tr style="border-top:2px solid var(--border2)">' +
-      '<td style="font-weight:600">' + _cuEsc(l.info.nome) + '</td>' +
+      '<td style="font-weight:600">' + _cuEsc(l.info.nome) + '</td><td></td><td></td>' +
       '<td style="text-align:right;font-family:var(--mono);font-weight:600">' + _cuNum(Math.ceil(_lcNoPer(l) - 1e-9)) + '</td>' +
       '<td style="text-align:right;font-family:var(--mono)">' + estTxt + '</td>' +
       (antesRot ? '<td style="text-align:right;font-family:var(--mono);color:var(--text3)">' + (l.antes > 0.009 ? _cuNum(Math.ceil(l.antes - 1e-9)) : '—') + '</td>' : '') +
@@ -762,21 +762,20 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
     l.festas.filter(function(f) { return !f.antes; }).concat(cli).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).forEach(function(f) {
       var forma = ehBeb ? _lcForma(f) : '';
       var corForma = forma === 'Cliente' ? 'var(--amber)' : forma === 'Consignado' ? 'var(--purple)' : 'var(--text2)';
-      var conv = Number(f.conv) > 0 ? Number(f.conv) + ' conv.' : '';
       html += '<tr style="color:var(--text3);font-size:11px">' +
         '<td style="padding-left:22px">' + _cuEsc((fd(f.data) || '') + ' ' + f.evento) +
-          (conv ? ' <span style="color:var(--text2)">· ' + conv + '</span>' : '') +
-          (forma ? ' <span style="font-weight:600;color:' + corForma + '">· ' + forma + (forma === 'Cliente' ? ' (não entra na compra)' : '') + '</span>' : '') +
           (f.estimada ? ' <span style="color:var(--amber)">· estimado</span>' : '') + '</td>' +
+        '<td style="text-align:right;font-family:var(--mono);color:var(--text2)">' + (Number(f.conv) > 0 ? _cuNum(Number(f.conv)) : '—') + '</td>' +
+        '<td style="font-weight:600;color:' + corForma + '"' + (forma === 'Cliente' ? ' title="O cliente traz — não entra na compra"' : '') + '>' + (forma || '') + '</td>' +
         '<td style="text-align:right;font-family:var(--mono)' + (f.forn === 'cliente' ? ';text-decoration:line-through' : '') + '">' + _cuDec(f.qtd) + '</td>' +
-        '<td colspan="' + (nCol - 2) + '"></td></tr>';
+        '<td colspan="' + (nCol - 4) + '"></td></tr>';
     });
     if (fAntes.length) {
       html += '<tr style="color:var(--text3);font-size:11px;font-style:italic">' +
         '<td style="padding-left:22px" title="' + _cuEsc(fAntes.map(function(f) { return (fd(f.data) || '') + ' ' + f.evento + ': ' + _cuDec(f.qtd); }).join('\n')) + '">' +
           fAntes.length + ' festa(s) antes do período (' + _cuEsc(fAntes.map(function(f) { return _lcDataCurta(f.data); }).filter(function(x, i, a) { return x && a.indexOf(x) === i; }).join(', ')) + ') — só descontam do estoque</td>' +
-        '<td></td><td></td><td style="text-align:right;font-family:var(--mono)">' + _cuDec(fAntes.reduce(function(t, f) { return t + f.qtd; }, 0)) + '</td>' +
-        '<td colspan="' + (nCol - 4) + '"></td></tr>';
+        '<td></td><td></td><td></td><td></td><td style="text-align:right;font-family:var(--mono)">' + _cuDec(fAntes.reduce(function(t, f) { return t + f.qtd; }, 0)) + '</td>' +
+        '<td colspan="' + (nCol - 6) + '"></td></tr>';
     }
   });
   return html + '</tbody></table>';
@@ -883,14 +882,18 @@ function _lcTxtFesta(f) {
   var dt = _lcDataCurta(f.data);
   var conv = Number(f.conv) > 0 ? ' · ' + Number(f.conv) + ' convidado' + (Number(f.conv) === 1 ? '' : 's') : '';
   var forma = f.ehBeb ? _lcForma(f) : '';
+  if (f.semExtras) return (dt ? dt + ' — ' : '') + f.evento + (f.estimada ? ' (estimado)' : '');
   return (dt ? dt + ' — ' : '') + f.evento + conv + (forma ? ' · ' + forma : '') + (f.estimada ? ' (estimado)' : '');
 }
 // Linhas de "quanto cada festa pede" (impressão do analítico).
-function _lcLinhasFestasImpressao(l, nCol) {
+// pulo = colunas vazias entre o nome e Convidados; resto = colunas depois da qtd.
+function _lcLinhasFestasImpressao(l, pulo, resto) {
   var ehBeb = _lcEhBebida(l.cat);
-  return l.festas.filter(function(f) { return !f.antes; }).map(function(f) { return Object.assign({ ehBeb: ehBeb }, f); }).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).map(function(f) {
-    return '<tr class="festa"><td></td><td>' + _cuEsc(_lcTxtFesta(f)) + '</td>' +
-      '<td class="n">' + _cuDec(f.qtd) + '</td><td colspan="' + (nCol - 3) + '"></td></tr>';
+  var vazio = ''; for (var i = 0; i < pulo; i++) vazio += '<td></td>';
+  return l.festas.filter(function(f) { return !f.antes; }).map(function(f) { return Object.assign({ ehBeb: ehBeb, semExtras: true }, f); }).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).map(function(f) {
+    return '<tr class="festa"><td></td><td>' + _cuEsc(_lcTxtFesta(f)) + '</td>' + vazio +
+      '<td class="n">' + (Number(f.conv) > 0 ? Number(f.conv) : '') + '</td><td>' + (ehBeb ? _lcForma(f) : '') + '</td>' +
+      '<td class="n">' + _cuDec(f.qtd) + '</td><td colspan="' + resto + '"></td></tr>';
   }).join('');
 }
 
@@ -917,26 +920,26 @@ function lcImprimir() {
   var corpo = '';
   grupos.forEach(function(cat) {
     var itens = porCat[cat];
-    corpo += '<tr><td colspan="7" class="grupo">' + _cuEsc(cat) + ' <span>(' + itens.length + ' ' + (itens.length === 1 ? 'item' : 'itens') + ')</span></td></tr>';
+    corpo += '<tr><td colspan="' + (analitico ? 9 : 7) + '" class="grupo">' + _cuEsc(cat) + ' <span>(' + itens.length + ' ' + (itens.length === 1 ? 'item' : 'itens') + ')</span></td></tr>';
     itens.forEach(function(l) {
       corpo += '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + '</td>' +
-        '<td class="leve">' + _cuEsc(agForn ? l.cat : (_lcFornNome(l) || '—')) + '</td>' +
+        '<td class="leve">' + _cuEsc(agForn ? l.cat : (_lcFornNome(l) || '—')) + '</td>' + (analitico ? '<td></td><td></td>' : '') +
         '<td class="n leve">' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + '</td>' +
         '<td class="n leve">' + (l.est != null ? _cuNum(l.est) : '0') + (l.antes > 0.009 ? ' <span style="color:#888">(−' + _cuNum(Math.ceil(l.antes - 1e-9)) + ' antes)</span>' : '') + '</td>' +
         '<td class="n"><b class="falta">' + _lcQtdTxtSimples(l.comprar, l.info.ins) + '</b></td>' +
         '<td class="n leve">' + (l.preco.valor ? fR(l.valor) : '—') + '</td></tr>';
-      if (analitico) corpo += _lcLinhasFestasImpressao(l, 7);
+      if (analitico) corpo += _lcLinhasFestasImpressao(l, 1, 3);
     });
   });
 
   var blocoProd = '';
   if (u.produzir.length) {
     blocoProd = '<h2>Mix a produzir</h2><div class="nota">Os insumos destes mix já estão somados na lista acima, pela receita do mix.</div>' +
-      '<table><thead><tr><th></th><th>Mix</th><th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Produzir</th></tr></thead><tbody>' +
+      '<table><thead><tr><th></th><th>Mix</th>' + (analitico ? '<th class="n">Convidados</th><th>Bebidas</th>' : '') + '<th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Produzir</th></tr></thead><tbody>' +
       u.produzir.map(function(l) {
-        return '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + '</td><td class="n leve">' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + '</td>' +
+        return '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + '</td>' + (analitico ? '<td></td><td></td>' : '') + '<td class="n leve">' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + '</td>' +
           '<td class="n leve">' + (l.est != null ? _cuNum(l.est) : '0') + '</td><td class="n"><b class="falta">Produzir ' + _cuNum(l.produzir) + '</b></td></tr>' +
-          (analitico ? _lcLinhasFestasImpressao(l, 5) : '');
+          (analitico ? _lcLinhasFestasImpressao(l, 0, 2) : '');
       }).join('') + '</tbody></table>';
   }
 
@@ -967,9 +970,9 @@ function lcImprimir() {
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
     (soClientes ? _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true).replace(/^<h2>[^<]*<\/h2>/, '') : previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true) +
       '<div class="rodape">Em cada mês: quanto as folhas usam e, embaixo, quanto precisa estar comprado/produzido antes daquele mês (já descontado o estoque de hoje). Total estimado: ' + fR(valorTotal) + '</div>' :
-    '<table><thead><tr><th></th><th>Item</th><th>' + (agForn ? 'Categoria' : 'Fornecedor') + '</th><th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
+    '<table><thead><tr><th></th><th>Item</th><th>' + (agForn ? 'Categoria' : 'Fornecedor') + '</th>' + (analitico ? '<th class="n">Convidados</th><th>Bebidas</th>' : '') + '<th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
       corpo +
-      '<tr class="total"><td></td><td>Total estimado</td><td></td><td></td><td></td><td></td><td class="n">' + fR(valorTotal) + '</td></tr>' +
+      '<tr class="total"><td></td><td>Total estimado</td><td></td>' + (analitico ? '<td></td><td></td>' : '') + '<td></td><td></td><td></td><td class="n">' + fR(valorTotal) + '</td></tr>' +
     '</tbody></table>' + blocoProd) +
     '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
   w.document.close();
