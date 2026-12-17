@@ -129,14 +129,14 @@ function _lcSomar(folhas, meses) {
           nCliente++;
           var c = clientes[k] || (clientes[k] = { k: k, nomeFolha: nome, cat: cat, total: 0, festas: [] });
           c.total += q;
-          c.festas.push({ evento: s.cliente || s.evento || '—', data: s.data || '', qtd: q, conv: s.convidados, estimada: !!s.estimada, antes: iMes < 0 });
+          c.festas.push({ sid: s.id, evento: s.cliente || s.evento || '—', data: s.data || '', qtd: q, conv: s.convidados, estimada: !!s.estimada, antes: iMes < 0 });
           return;
         }
         if (!linhas[k]) linhas[k] = _lcLinhaNova(k, nome, cat, meses.length);
         var l = linhas[k];
         l.total += q;
         if (iMes >= 0) l.porMes[iMes] += q; else l.antes += q;
-        l.festas.push({ evento: s.cliente || s.evento || '—', data: s.data || '', qtd: q, forn: f, conv: s.convidados, estimada: !!s.estimada, antes: iMes < 0 });
+        l.festas.push({ sid: s.id, evento: s.cliente || s.evento || '—', data: s.data || '', qtd: q, forn: f, conv: s.convidados, estimada: !!s.estimada, antes: iMes < 0 });
         if (f === 'consignado') l.consignado = true;
       });
     });
@@ -202,13 +202,18 @@ function _lcBebidaDoCliente(texto) {
   var t = norm(texto);
   if (!t || /^(nao|nenhum|nenhuma|sem|n a|0)\b/.test(t)) return function() { return false; };
   var alcoolica = function(cat) { var c = norm(cat); return /alcool/.test(c) && !/(nao|sem) alcool/.test(c); };
-  var generico = /fornecidas pelo cliente|todas|todos os destilados|cliente fornece/.test(t);
-  return function(cat, item) {
+  var generico = /fornecidas pelo cliente|todas|todos os destilados|cliente fornece|bebidas (alcoolicas )?por conta|destilados por conta|bebidas do cliente/.test(t);
+  var fn = function(cat, item) {
     if (generico) return alcoolica(cat);
     var ins = typeof buscarInsumoPorNome === 'function' ? buscarInsumoPorNome(item) : null;
     var nomes = [item].concat(ins ? [ins.nome].concat(ins.aliases || []) : []).map(norm).filter(function(n) { return n.length >= 4; });
+    // Tipo da bebida = 1ª palavra do nome ("Vodka Absolut" → vodka; "Gin Beefeater" → gin).
+    var tipo = norm(ins ? ins.nome : item).split(" ")[0];
+    if (tipo && tipo.length >= 3) nomes.push(tipo);
     return nomes.some(function(n) { return (' ' + t + ' ').indexOf(' ' + n + ' ') >= 0; });
   };
+  fn.generico = generico;
+  return fn;
 }
 
 // Eventos do período em que o cliente traz bebida: marcada Cliente na folha
@@ -599,7 +604,7 @@ function _lcRender(cont) {
   } else if (_lcModo === 'sintetico') {
     html += _lcHtmlSintetico(visiveis, valorTotal, temAntes ? antesRot : '');
   } else {
-    html += _lcHtmlAnalitico(visiveis, r.conectado, temAntes ? antesRot : '', r.clientes);
+    html += _lcHtmlAnalitico(visiveis, r.conectado, temAntes ? antesRot : '', r.clientes, r.eventosCliente);
   }
   html += '</div>';
 
@@ -765,9 +770,16 @@ function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
 }
 
 // ANALÍTICO: cada item com a conta inteira e quanto cada festa pede.
-function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
+function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes, eventosCliente) {
   var cliPorK = {};
   (clientes || []).forEach(function(c) { cliPorK[c.k] = c; });
+  // Eventos com "Bebidas do cliente" no contrato (do período).
+  var evCli = (eventosCliente || []).filter(function(e) { return e.texto && !e.antes; }).map(function(e) {
+    return Object.assign({ cobre: _lcBebidaDoCliente(e.texto) }, e);
+  });
+  var evPorSid = {};
+  evCli.forEach(function(e) { evPorSid[e.id] = e; });
+  var catsVistas = {};
   var nCol = (_lcComMinimo ? 9 : 8) + (antesRot ? 1 : 0);
   var html = '<table class="tbl" style="width:100%;font-size:12px"><thead><tr>' +
     '<th style="text-align:left">Item / festa</th><th style="text-align:right">Convidados</th><th style="text-align:left">Bebidas</th><th style="text-align:right">Necessário</th><th style="text-align:right">Estoque hoje</th>' +
@@ -779,6 +791,18 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
     if (l.cat !== catAtual) {
       catAtual = l.cat;
       html += '<tr><td colspan="' + nCol + '" style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)">' + _cuEsc(l.cat) + '</td></tr>';
+      // Contrato diz que o cliente traz todas as bebidas, e a folha não marca
+      // nenhuma como Cliente: lista esses eventos no topo da categoria.
+      if (_lcEhBebida(l.cat) && !catsVistas[l.cat]) {
+        catsVistas[l.cat] = 1;
+        var gerais = evCli.filter(function(e) { return e.cobre.generico && !e.itens.length && e.cobre(l.cat, ''); });
+        gerais.forEach(function(e) {
+          html += '<tr style="font-size:11px;color:var(--text3)"><td style="padding-left:10px">' + _cuEsc((fd(e.data) || '') + ' ' + e.evento) +
+            ' <span style="color:var(--text3)">— contrato: ' + _cuEsc(e.texto) + '</span></td>' +
+            '<td style="text-align:right;font-family:var(--mono);color:var(--text2)">' + (e.conv || '—') + '</td>' +
+            '<td style="font-weight:600;color:var(--amber)">Cliente</td><td style="text-align:right;font-family:var(--mono)">—</td><td colspan="' + (nCol - 4) + '"></td></tr>';
+        });
+      }
     }
     var estTxt;
     if (l.est != null) estTxt = _cuNum(l.est);
@@ -800,15 +824,29 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
     var fAntes = l.festas.filter(function(f) { return f.antes; });
     var ehBeb = _lcEhBebida(l.cat);
     var cli = cliPorK[l.k] ? cliPorK[l.k].festas.filter(function(f) { return !f.antes; }).map(function(f) { return Object.assign({}, f, { forn: 'cliente' }); }) : [];
+    if (ehBeb) {
+      var sids = {};
+      l.festas.concat(cli).forEach(function(f) { sids[f.sid] = 1; });
+      evCli.forEach(function(e) {
+        if (sids[e.id] || e.cobre.generico || !e.cobre(l.cat, l.info.nome)) return;
+        cli.push({ sid: e.id, evento: e.evento, data: e.data, qtd: null, conv: e.conv, forn: 'cliente', estimada: e.estimada, contrato: e.texto });
+      });
+    }
     l.festas.filter(function(f) { return !f.antes; }).concat(cli).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).forEach(function(f) {
       var forma = ehBeb ? _lcForma(f) : '';
       var corForma = forma === 'Cliente' ? 'var(--amber)' : forma === 'Consignado' ? 'var(--purple)' : 'var(--text2)';
+      var ev = evPorSid[f.sid];
+      var tituloForma = forma === 'Cliente' ? (f.contrato ? 'Contrato: ' + f.contrato : 'O cliente traz — não entra na compra') : '';
+      if (ehBeb && f.forn !== 'cliente' && ev && ev.cobre(l.cat, l.info.nome)) {
+        forma = 'Cliente no contrato'; corForma = 'var(--red)';
+        tituloForma = 'Contrato: ' + ev.texto + ' — mas a folha marca ' + _lcForma(f) + ', então está entrando na compra. Confira a folha.';
+      }
       html += '<tr style="color:var(--text3);font-size:11px">' +
         '<td style="padding-left:22px">' + _cuEsc((fd(f.data) || '') + ' ' + f.evento) +
           (f.estimada ? ' <span style="color:var(--amber)">· estimado</span>' : '') + '</td>' +
         '<td style="text-align:right;font-family:var(--mono);color:var(--text2)">' + (Number(f.conv) > 0 ? _cuNum(Number(f.conv)) : '—') + '</td>' +
-        '<td style="font-weight:600;color:' + corForma + '"' + (forma === 'Cliente' ? ' title="O cliente traz — não entra na compra"' : '') + '>' + (forma || '') + '</td>' +
-        '<td style="text-align:right;font-family:var(--mono)' + (f.forn === 'cliente' ? ';text-decoration:line-through' : '') + '">' + _cuDec(f.qtd) + '</td>' +
+        '<td style="font-weight:600;color:' + corForma + '"' + (tituloForma ? ' title="' + _cuEsc(tituloForma) + '"' : '') + '>' + (forma || '') + '</td>' +
+        '<td style="text-align:right;font-family:var(--mono)' + (f.forn === 'cliente' ? ';text-decoration:line-through' : '') + '">' + (f.qtd == null ? '—' : _cuDec(f.qtd)) + '</td>' +
         '<td colspan="' + (nCol - 4) + '"></td></tr>';
     });
     if (fAntes.length) {
