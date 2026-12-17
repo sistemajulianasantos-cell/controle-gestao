@@ -276,6 +276,7 @@ function rCadastroInsumos() {
           '<span style="font-family:var(--mono);font-size:10px;color:var(--text3);white-space:nowrap">' + (i.codigo || '—') + '</span>' +
           '<div style="flex:1">' +
             '<span style="font-size:12px;font-weight:600;color:var(--text)">' + i.nome + '</span>' +
+            (i.receita && (i.receita.ingredientes || []).length ? ' <span style="font-size:9px;font-weight:700;color:var(--amber);border:1px solid var(--amber);border-radius:3px;padding:0 4px;margin-left:4px" title="Tem receita: rende ' + i.receita.rendimento + ' ' + (i.receita.unidade || '') + '">receita</span>' : '') +
             (i.aliases && i.aliases.length ? '<div style="font-size:10px;color:var(--text3);margin-top:2px">Apelidos: ' + i.aliases.join(', ') + '</div>' : '') +
           '</div>' +
           '<div style="text-align:right;font-family:var(--mono);font-size:11px;white-space:nowrap">' +
@@ -390,6 +391,8 @@ function rFormInsumo(id) {
           '<input class="inp" id="cad-revenda-alta" type="number" min="0" step="0.01" placeholder="0,00" value="' + (i && i.revendaAltaTemporada ? i.revendaAltaTemporada : '') + '"></div>' +
       '</div>' +
 
+      _cadReceitaSecaoHtml(i, classProd) +
+
       (i ? (
         '<div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px">Ficha Técnica</div>' +
         '<div style="font-size:12px;color:var(--text3);margin-bottom:8px">' +
@@ -408,12 +411,76 @@ function rFormInsumo(id) {
   // Foto: começa "não mexida" (undefined). Carrega a foto atual do insumo,
   // se já tiver uma e ela não tiver escolhido outra no meio-tempo.
   window._cadFotoNova = undefined;
+  _cadReceitaRender();
   _cadAtualizarPreviewFoto('');
   if (i && typeof window.buscarInsumoFoto === 'function') {
     window.buscarInsumoFoto(i.id).then(function(b64) {
       if (window._cadFotoNova === undefined) _cadAtualizarPreviewFoto(b64 || '');
     });
   }
+}
+
+// ── Receita (produção própria: mix, xarope da casa...) ──────────────────────
+// insumo.receita = { rendimento, unidade, ingredientes: [{ insumoId, nome, qtd }] }
+// Usada pela Lista de compras: mix que falta vira os insumos da receita.
+var _cadReceitaIng = [];
+function _cadReceitaSecaoHtml(i, classProd) {
+  var r = (i && i.receita) || {};
+  _cadReceitaIng = (r.ingredientes || []).map(function(g) {
+    var ins = g.insumoId ? buscarInsumoPorId(g.insumoId) : null;
+    return { nome: ins ? ins.nome : g.nome, qtd: g.qtd };
+  });
+  var aberto = _cadReceitaIng.length || classProd === 'semiacabado';
+  var opts = getInsumos().filter(function(x) { return !i || x.id !== i.id; }).map(function(x) { return x.nome; }).sort()
+    .map(function(n) { return '<option value="' + String(n).replace(/"/g, '&quot;') + '">'; }).join('');
+  return '<details id="cad-receita-box" style="margin-bottom:20px"' + (aberto ? ' open' : '') + '>' +
+    '<summary style="cursor:pointer;font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px">Receita — só para o que vocês produzem (mix, xarope da casa...)</summary>' +
+    '<div style="font-size:11px;color:var(--text3);margin-bottom:10px">Quanto a receita rende e o que vai nela. Na Lista de compras, quando faltar este item, ele vira "produzir" e os insumos da receita entram na compra. A quantidade de cada insumo vai na mesma unidade em que ele é contado no estoque (ex.: 0,25 = um quarto da garrafa).</div>' +
+    '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px">' +
+      '<div><label class="lbl">Rende</label><input class="inp" id="cad-rec-rend" type="number" min="0" step="any" style="width:110px" value="' + (r.rendimento || '') + '" placeholder="Ex: 1"></div>' +
+      '<div><label class="lbl">Unidade</label><input class="inp" id="cad-rec-un" type="text" style="width:160px" value="' + String(r.unidade || '').replace(/"/g, '&quot;') + '" placeholder="garrafa 500 ml"></div>' +
+    '</div>' +
+    '<datalist id="cad-rec-insumos">' + opts + '</datalist>' +
+    '<div id="cad-rec-lista"></div>' +
+    '<button class="btn-sm" type="button" style="background:var(--bg3);border:1px solid var(--border2);margin-top:6px" onclick="cadReceitaAdd()">+ Adicionar insumo</button>' +
+  '</details>';
+}
+function _cadReceitaRender() {
+  var cont = document.getElementById('cad-rec-lista');
+  if (!cont) return;
+  if (!_cadReceitaIng.length) { cont.innerHTML = '<div style="font-size:11px;color:var(--text3)">Nenhum insumo na receita.</div>'; return; }
+  cont.innerHTML = _cadReceitaIng.map(function(g, k) {
+    var ok = !g.nome || !!buscarInsumoPorNome(g.nome);
+    return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">' +
+      '<input class="inp" list="cad-rec-insumos" style="flex:1;min-width:200px' + (ok ? '' : ';border-color:var(--red)') + '" placeholder="Insumo do Cadastro" value="' + String(g.nome || '').replace(/"/g, '&quot;') + '" onchange="_cadReceitaIng[' + k + '].nome=this.value;_cadReceitaRender()">' +
+      '<input class="inp" type="number" min="0" step="any" style="width:100px" placeholder="Qtd" value="' + (g.qtd != null ? g.qtd : '') + '" onchange="_cadReceitaIng[' + k + '].qtd=this.value">' +
+      '<button class="btn-sm btn-red" type="button" onclick="_cadReceitaIng.splice(' + k + ',1);_cadReceitaRender()">Remover</button>' +
+      (ok ? '' : '<span style="font-size:10px;color:var(--red)">não está no Cadastro</span>') +
+    '</div>';
+  }).join('');
+}
+function cadReceitaAdd() { _cadReceitaIng.push({ nome: '', qtd: '' }); _cadReceitaRender(); }
+function _cadReceitaErro(nomeProduto) {
+  var linhas = _cadReceitaIng.filter(function(g) { return String(g.nome || '').trim(); });
+  var rend = parseFloat(String(document.getElementById('cad-rec-rend')?.value || '').replace(',', '.')) || 0;
+  if (!linhas.length) return '';
+  if (!(rend > 0)) return 'Receita: preencha quanto ela rende.';
+  for (var k = 0; k < linhas.length; k++) {
+    var ins = buscarInsumoPorNome(linhas[k].nome);
+    if (!ins) return 'Receita: "' + linhas[k].nome + '" não está no Cadastro de Insumos. Escolha um insumo da lista.';
+    if (String(ins.nome).toUpperCase() === String(nomeProduto).toUpperCase()) return 'Receita: o item não pode ser insumo dele mesmo.';
+    if (!(parseFloat(String(linhas[k].qtd).replace(',', '.')) > 0)) return 'Receita: preencha a quantidade de ' + ins.nome + '.';
+  }
+  return '';
+}
+function _cadReceitaColetar() {
+  var rend = parseFloat(String(document.getElementById('cad-rec-rend')?.value || '').replace(',', '.')) || 0;
+  var ing = _cadReceitaIng.filter(function(g) { return String(g.nome || '').trim(); }).map(function(g) {
+    var ins = buscarInsumoPorNome(g.nome);
+    return { insumoId: ins ? ins.id : '', nome: ins ? ins.nome : String(g.nome).trim(), qtd: parseFloat(String(g.qtd).replace(',', '.')) || 0 };
+  });
+  if (!(rend > 0) || !ing.length) return null;
+  return { rendimento: rend, unidade: (document.getElementById('cad-rec-un')?.value || '').trim(), ingredientes: ing };
 }
 
 function _cadAtualizarPreviewFoto(b64) {
@@ -452,6 +519,8 @@ function cadRemoverFoto() {
 function salvarInsumo() {
   var nome = (document.getElementById('cad-nome')?.value || '').trim().toUpperCase();
   if (!nome) { alert('Preencha o nome do insumo.'); return; }
+  var erroRec = _cadReceitaErro(nome);
+  if (erroRec) { alert(erroRec); return; }
   var categoriaSel = document.getElementById('cad-categoria')?.value || '';
   if (!categoriaSel) { alert('Escolha a categoria do insumo.'); return; }
 
@@ -483,6 +552,7 @@ function salvarInsumo() {
     precoManual: (precoManualVal != null && precoManualVal !== '') ? Number(precoManualVal) : null,
     revendaBaixaTemporada: (revendaBaixaVal != null && revendaBaixaVal !== '') ? Number(revendaBaixaVal) : 0,
     revendaAltaTemporada:  (revendaAltaVal  != null && revendaAltaVal  !== '') ? Number(revendaAltaVal)  : 0,
+    receita: _cadReceitaColetar(),
     ultimaCompra: existente ? existente.ultimaCompra : '',
     ultimoFornecedor: existente ? existente.ultimoFornecedor : '',
   };

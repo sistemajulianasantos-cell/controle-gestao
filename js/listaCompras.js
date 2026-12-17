@@ -259,6 +259,19 @@ function lcAtualizarReceitas() { _lcCarregarFichas(true); }
 // chave do produto (mesma do Cadastro de Insumos) → ficha
 function _lcMapaFichas() {
   var m = {};
+  // 1º a receita do Cadastro de Insumos do Gestão; a do Sistema Separação só
+  // entra para o que não tem receita aqui.
+  (D.insumos || []).forEach(function(ins) {
+    var r = ins.receita;
+    if (!r || !(Number(r.rendimento) > 0) || !(r.ingredientes || []).length) return;
+    var k = _cuCanon(ins.nome);
+    if (!k) return;
+    m[k] = { nome: ins.nome, rendimento: Number(r.rendimento), unidadeRendimento: r.unidade || '', doGestao: true,
+      ingredientes: r.ingredientes.map(function(x) {
+        var atual = x.insumoId && typeof buscarInsumoPorId === 'function' ? buscarInsumoPorId(x.insumoId) : null;
+        return { nome: atual ? atual.nome : x.nome, qtd: x.qtd };
+      }) };
+  });
   (_lcFichas || []).forEach(function(f) {
     var rend = Number(f.rendimento) || 0;
     if (!f.nome || rend <= 0 || !(f.ingredientes || []).length) return;
@@ -347,7 +360,8 @@ function _lcCalcular() {
       preco: pr, valor: (!ehMix && pr.valor) ? qtdCobrada * pr.valor : 0 });
   });
   return { per: per, linhas: linhas, semCad: semCad, nCliente: soma.nCliente, conectado: conectado,
-    nFichas: Object.keys(fichas).length };
+    nFichas: Object.keys(fichas).length,
+    nFichasGestao: Object.keys(fichas).filter(function(k) { return fichas[k].doGestao; }).length };
 }
 
 function _lcRender(cont) {
@@ -396,9 +410,10 @@ function _lcRender(cont) {
       _cuCampoBusca(busca) +
     '</div>' +
     '<div style="font-size:11px;color:var(--text3);margin-top:8px">' + _cuStatusEstoque() + '</div>' +
-    (r.conectado ? '<div style="font-size:11px;color:var(--text3);margin-top:4px">' +
-      (_lcFichas ? 'Receitas de mix (Fichas Técnicas do Sistema Separação): ' + r.nFichas + ' com rendimento e insumos' + (_lcFichasHora ? ', lidas às ' + _lcFichasHora : '') + '. Mix que falta vira os insumos da receita.' : 'Lendo as receitas de mix do Sistema Separação...') +
-      ' <button class="btn-sm" style="background:var(--bg3);border:1px solid var(--border2);margin-left:4px" onclick="lcAtualizarReceitas()">Atualizar receitas</button></div>' : '') +
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Receitas de mix: ' + r.nFichasGestao + ' no Cadastro de Insumos (seção Receita do insumo)' +
+      (r.conectado ? (_lcFichas ? ' + ' + (r.nFichas - r.nFichasGestao) + ' só no Sistema Separação' + (_lcFichasHora ? ' (lidas às ' + _lcFichasHora + ')' : '') : ' + lendo as do Sistema Separação...') : '') +
+      '. Mix que falta vira os insumos da receita.' +
+      (r.conectado ? ' <button class="btn-sm" style="background:var(--bg3);border:1px solid var(--border2);margin-left:4px" onclick="lcAtualizarReceitas()">Atualizar receitas</button>' : '') + '</div>' +
     '<div style="font-size:11px;color:var(--text3);margin-top:4px">Como a conta é feita: <b>Necessário</b> = só as festas de ' + _cuEsc(nomeMes) + '. ' +
       (temAntes ? '<b>' + _cuEsc(antesRot) + '</b> = o que as festas de hoje até lá vão gastar do estoque (não entra na lista, só desconta do estoque). ' : '') +
       '<b>Comprar</b> = necessário' + (_lcComMinimo ? ' + estoque mínimo' : '') + ' − (estoque de hoje' + (temAntes ? ' − o que sai antes' : '') + '). Bebida marcada Cliente na folha não entra. Valor = custo de reposição do Cadastro de Insumos (sem ele, último custo da Entrada de NF).</div>' +
