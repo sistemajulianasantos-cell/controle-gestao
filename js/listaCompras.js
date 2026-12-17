@@ -19,6 +19,7 @@ var _lcMesFim = null;         // 'AAAA-MM' — fim do período (12-17: período 
 var _lcComPassadas = false;   // incluir festas do mês que já passaram
 var _lcComMinimo = true;      // somar estoque mínimo
 var _lcSoComprar = true;      // mostrar só o que falta comprar
+var _lcEstimar = true;       // estimar eventos sem folha pelo cardápio do contrato (12-17)
 var _lcFolhasFora = {};       // id da folha -> true (tirada da conta, não salva)
 var _lcUltima = null;         // última lista calculada (imprimir / copiar)
 
@@ -90,6 +91,19 @@ function _lcFolhasDoMes(anoMes, anoMesFim) {
     if (noPeriodo(d)) { if (_lcComPassadas || d >= hoje) semFolha.push(p); }
     else if (antesDoPeriodo(d)) semFolhaAntes.push(p);
   });
+  // Contrato fechado que ainda nem tem Produção (comum para o ano seguinte).
+  (D.contratos || []).forEach(function(c) {
+    var d = String(c.data || '').slice(0, 10);
+    if (!d || /cancel/i.test(c.status || '')) return;
+    var dentro = noPeriodo(d) && (_lcComPassadas || d >= hoje);
+    var ant = !dentro && antesDoPeriodo(d);
+    if (!dentro && !ant) return;
+    if (typeof _prodDoContrato === 'function' && _prodDoContrato(c)) return;
+    var ce = typeof _eqComEquipe === 'function' ? _eqComEquipe(c) : c;
+    var pseudo = { id: 'ctr_' + c.id, data: d, cliente: c.nome, convidados: c.convidados, equipe: (ce && ce.equipe) || [],
+      equipeTexto: c.equipeTexto || '', contratoId: c.id, cardapio: c.coqueteisTexto || c.cardapio || '', semProducao: true };
+    (dentro ? semFolha : semFolhaAntes).push(pseudo);
+  });
   return { folhas: folhas.sort(porData), antes: antes.sort(porData), semFolha: semFolha.sort(porData),
     semFolhaAntes: semFolhaAntes.sort(porData), meses: meses };
 }
@@ -114,12 +128,60 @@ function _lcSomar(folhas, meses) {
         var l = linhas[k];
         l.total += q;
         if (iMes >= 0) l.porMes[iMes] += q; else l.antes += q;
-        l.festas.push({ evento: s.evento || s.cliente || '—', data: s.data || '', qtd: q, forn: f, conv: s.convidados });
+        l.festas.push({ evento: s.cliente || s.evento || '—', data: s.data || '', qtd: q, forn: f, conv: s.convidados, estimada: !!s.estimada, antes: iMes < 0 });
         if (f === 'consignado') l.consignado = true;
       });
     });
   });
   return { linhas: linhas, nCliente: nCliente };
+}
+
+// Evento sem folha: monta a folha "de cabeça" com a mesma conta da Folha de
+// Separação — coquetéis do orçamento/contrato + regras de Cálculos pelos
+// convidados e equipe. Sem troca de bebida/copo nem ajuste manual: é estimativa.
+function _lcEstimarFolha(p) {
+  if (typeof calcQtdItem !== 'function' || typeof getRegrasItens !== 'function') return null;
+  var conv = parseInt(p.convidados, 10) || 0;
+  var equipe = (p.equipe && p.equipe.length) ? p.equipe : (p.equipeTexto && typeof parseEquipeTexto === 'function' ? parseEquipeTexto(p.equipeTexto) : []);
+  var bartenders = equipe.filter(function(e) { return String(e.cargo || '').toLowerCase().indexOf('bartender') >= 0; })
+    .reduce(function(t, e) { return t + (parseInt(e.qtd, 10) || 0); }, 0) || Math.max(1, Math.ceil(conv / 30));
+  var equipeTotal = equipe.reduce(function(t, e) { return t + (parseInt(e.qtd, 10) || 0); }, 0) || bartenders;
+  var cargoCounts = equipe.length && typeof _sepCargoCounts === 'function' ? _sepCargoCounts(equipe) : null;
+  var coq = typeof _sepCoqueteisDoContrato === 'function' ? _sepCoqueteisDoContrato(p) : null;
+  var fichas = (coq ? coq.ids : []).map(function(id) { return (D.fichas || []).find(function(f) { return f.id === id; }); }).filter(Boolean);
+  var itensCardapio = {};
+  fichas.forEach(function(ficha) {
+    (ficha.itens || []).forEach(function(item) {
+      var cat = typeof catAtualFichaItem === 'function' ? catAtualFichaItem(item) : item.cat;
+      if (!itensCardapio[cat]) itensCardapio[cat] = {};
+      if (!itensCardapio[cat][item.nome]) itensCardapio[cat][item.nome] = { count: 0, coqueteis: [] };
+      itensCardapio[cat][item.nome].count++;
+    });
+  });
+  var todos = {};
+  getRegrasItens().forEach(function(r) {
+    if (r.opcional || r.base === 'associado') return;
+    var noCard = typeof _sepEntradaCardapio === 'function' ? !!_sepEntradaCardapio(itensCardapio, r.item) : false;
+    if (r.soSeCardapio && !noCard) return;
+    var qtd = calcQtdItem(r, conv, bartenders, equipeTotal, cargoCounts, { semArredondarEmbalagem: true });
+    (todos[r.cat] = todos[r.cat] || []).push({ item: r.item, qtd: qtd, coqueteis: [] });
+  });
+  try {
+    if (typeof aplicarAssociacoesSeparacao === 'function') aplicarAssociacoesSeparacao(todos);
+    if (typeof _sepArredondarPorCaixa === 'function') _sepArredondarPorCaixa(todos);
+    if (typeof _sepCanonizarLinhas === 'function') _sepCanonizarLinhas(todos);
+  } catch (e) { console.warn('[lista de compras] estimativa', e); }
+  var itens = {};
+  Object.keys(todos).forEach(function(cat) {
+    if (cat === 'EQUIPE') return;
+    (todos[cat] || []).forEach(function(l) {
+      if (!l || !l.item || !(l.qtd > 0)) return;
+      itens[cat] = itens[cat] || {};
+      itens[cat][l.item] = (itens[cat][l.item] || 0) + l.qtd;
+    });
+  });
+  return { id: 'est_' + p.id, data: p.data || '', cliente: (p.cliente || p.nome || p.evento || '—'), convidados: conv,
+    itens: itens, fornecedores: {}, estimada: true, nCoq: fichas.length, semProducao: !!p.semProducao };
 }
 
 function _lcLinhaNova(k, nome, cat, nMeses) {
@@ -210,7 +272,11 @@ function _lcCalcular() {
   if (!_lcMes) _lcMes = _cuAnoMes(new Date());
   if (!_lcMesFim || _lcMesFim < _lcMes) _lcMesFim = _lcMes;
   var per = _lcFolhasDoMes(_lcMes, _lcMesFim);
-  var soma = _lcSomar(per.antes.concat(per.folhas), per.meses);
+  var ini = per.meses[0];
+  per.estimadas = _lcEstimar ? per.semFolhaAntes.concat(per.semFolha).map(_lcEstimarFolha).filter(Boolean) : [];
+  per.estAntes = per.estimadas.filter(function(s) { return String(s.data).slice(0, 7) < ini; });
+  per.estNo = per.estimadas.filter(function(s) { return String(s.data).slice(0, 7) >= ini; });
+  var soma = _lcSomar(per.antes.concat(per.estAntes, per.folhas, per.estNo), per.meses);
   var base = soma.linhas;
   var mapa = _cuMapaProdutos();
   var conectado = !!_cuEstoque;
@@ -303,7 +369,8 @@ function _lcRender(cont) {
   var rotuloPer = _lcRotuloPeriodo(r.per.meses);
   _lcUltima = { mes: _lcMes, rotulo: rotuloPer, meses: r.per.meses, modo: _lcModo, linhas: visiveis.filter(function(l) { return l.comprar > 0; }),
     produzir: visiveis.filter(function(l) { return l.produzir > 0; }), todas: visiveis,
-    folhas: r.per.antes.concat(r.per.folhas).filter(function(s) { return !_lcFolhasFora[s.id]; }) };
+    folhas: r.per.antes.concat(r.per.estAntes, r.per.folhas, r.per.estNo).filter(function(s) { return !_lcFolhasFora[s.id]; }),
+    antesRot: _lcAntesRot(r.per), temAntes: r.per.antes.length + r.per.estAntes.length > 0 };
 
   var aComprar = _lcUltima.linhas;
   var nComprar = aComprar.length;
@@ -315,6 +382,9 @@ function _lcRender(cont) {
   var nomeMes = rotuloPer;
   var anoAtual = new Date().getFullYear();
   var nSemFolha = r.per.semFolha.length + r.per.semFolhaAntes.length;
+  var antesRot = _lcUltima.antesRot, temAntes = _lcUltima.temAntes;
+  var nFolhasPer = r.per.folhas.filter(function(s) { return !_lcFolhasFora[s.id]; }).length;
+  var nEstPer = r.per.estNo.filter(function(s) { return !_lcFolhasFora[s.id]; }).length;
 
   var html = '<div class="sec" style="padding:12px 14px">' +
     '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">' +
@@ -322,42 +392,61 @@ function _lcRender(cont) {
       '<label style="font-size:12px;display:flex;gap:5px;align-items:center"><input type="checkbox"' + (_lcComPassadas ? ' checked' : '') + ' onchange="_lcComPassadas=this.checked;rCompraUso()">Incluir festas que já passaram</label>' +
       '<label style="font-size:12px;display:flex;gap:5px;align-items:center"><input type="checkbox"' + (_lcComMinimo ? ' checked' : '') + ' onchange="_lcComMinimo=this.checked;rCompraUso()">Somar estoque mínimo</label>' +
       '<label style="font-size:12px;display:flex;gap:5px;align-items:center"><input type="checkbox"' + (_lcSoComprar ? ' checked' : '') + ' onchange="_lcSoComprar=this.checked;rCompraUso()">Só o que falta comprar</label>' +
+      '<label style="font-size:12px;display:flex;gap:5px;align-items:center" title="Evento sem Folha de Separação entra calculado pelos coquetéis do orçamento/contrato e pelas regras de Cálculos (convidados e equipe)"><input type="checkbox"' + (_lcEstimar ? ' checked' : '') + ' onchange="_lcEstimar=this.checked;rCompraUso()">Estimar eventos sem folha</label>' +
       _cuCampoBusca(busca) +
     '</div>' +
     '<div style="font-size:11px;color:var(--text3);margin-top:8px">' + _cuStatusEstoque() + '</div>' +
     (r.conectado ? '<div style="font-size:11px;color:var(--text3);margin-top:4px">' +
       (_lcFichas ? 'Receitas de mix (Fichas Técnicas do Sistema Separação): ' + r.nFichas + ' com rendimento e insumos' + (_lcFichasHora ? ', lidas às ' + _lcFichasHora : '') + '. Mix que falta vira os insumos da receita.' : 'Lendo as receitas de mix do Sistema Separação...') +
       ' <button class="btn-sm" style="background:var(--bg3);border:1px solid var(--border2);margin-left:4px" onclick="lcAtualizarReceitas()">Atualizar receitas</button></div>' : '') +
-    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Necessário = soma das Folhas de Separação do período' + (_lcComPassadas ? '' : ' (de hoje em diante — as que já passaram já saíram do estoque)') +
-      (r.per.antes.length ? ', mais as ' + r.per.antes.length + ' folha(s) entre hoje e o início do período (essas festas gastam o estoque antes)' : '') + '. Comprar = necessário' + (_lcComMinimo ? ' + estoque mínimo' : '') + ' − estoque atual. Bebida marcada Cliente na folha não entra. Valor estimado = custo de reposição do Cadastro de Insumos (sem ele, último custo da Entrada de NF).</div>' +
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px">Como a conta é feita: <b>Necessário</b> = só as festas de ' + _cuEsc(nomeMes) + '. ' +
+      (temAntes ? '<b>' + _cuEsc(antesRot) + '</b> = o que as festas de hoje até lá vão gastar do estoque (não entra na lista, só desconta do estoque). ' : '') +
+      '<b>Comprar</b> = necessário' + (_lcComMinimo ? ' + estoque mínimo' : '') + ' − (estoque de hoje' + (temAntes ? ' − o que sai antes' : '') + '). Bebida marcada Cliente na folha não entra. Valor = custo de reposição do Cadastro de Insumos (sem ele, último custo da Entrada de NF).</div>' +
   '</div>';
 
   html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">' +
-    _cuCard('Folhas na conta', nFolhasConta, nomeMes) +
-    _cuCard('Eventos sem folha', nSemFolha, nSemFolha ? 'não entram na conta — gere a folha' : 'todos com folha', nSemFolha ? 'var(--amber)' : 'var(--green)') +
+    _cuCard('Festas no período', nFolhasPer + nEstPer, nFolhasPer + ' com folha' + (nEstPer ? ' + ' + nEstPer + ' estimada(s)' : '')) +
+    (_lcEstimar
+      ? _cuCard('Estimados (sem folha)', r.per.estimadas.length, r.per.estimadas.length ? 'pelo cardápio do contrato — gere a folha p/ conta exata' : 'todos com folha', r.per.estimadas.length ? 'var(--amber)' : 'var(--green)')
+      : _cuCard('Eventos sem folha', nSemFolha, nSemFolha ? 'fora da conta — marque Estimar' : 'todos com folha', nSemFolha ? 'var(--amber)' : 'var(--green)')) +
     _cuCard('Itens a comprar', nComprar, '', nComprar ? 'var(--red)' : 'var(--green)') +
     (_lcUltima.produzir.length ? _cuCard('Mix a produzir', _lcUltima.produzir.length, 'insumos já somados na compra', 'var(--amber)') : '') +
     _cuCard('Valor estimado', fR(valorTotal), semPreco ? semPreco + ' item(ns) sem preço' : 'todos com preço', semPreco ? 'var(--amber)' : '') +
   '</div>';
 
-  if (nSemFolha) {
+  if (nSemFolha && !_lcEstimar) {
     html += '<div class="sec" style="padding:10px 14px;border-left:3px solid var(--amber)">' +
-      '<div style="font-size:12px;font-weight:600;color:var(--amber);margin-bottom:4px">Eventos ainda sem Folha de Separação (não entram na lista — a previsão fica menor que o real)</div>' +
+      '<div style="font-size:12px;font-weight:600;color:var(--amber);margin-bottom:4px">Eventos sem Folha de Separação fora da conta (a previsão fica menor que o real) — marque "Estimar eventos sem folha"</div>' +
       '<div style="font-size:12px;color:var(--text2)">' + r.per.semFolhaAntes.concat(r.per.semFolha).map(function(p) {
         return _cuEsc((fd(p.data) || '') + ' ' + (p.cliente || p.nome || p.evento || '—'));
       }).join(' · ') + '</div></div>';
   }
+  var semCardapio = r.per.estimadas.filter(function(s) { return !s.nCoq; });
+  if (semCardapio.length) {
+    html += '<div class="sec" style="padding:10px 14px;border-left:3px solid var(--amber)">' +
+      '<div style="font-size:12px;font-weight:600;color:var(--amber);margin-bottom:4px">Estimados sem coquetel achado (entram só com kit base, gelo, copos — sem as bebidas dos drinks)</div>' +
+      '<div style="font-size:12px;color:var(--text2)">' + semCardapio.map(function(s) { return _cuEsc((fd(s.data) || '') + ' ' + s.cliente); }).join(' · ') +
+      '</div><div style="font-size:11px;color:var(--text3);margin-top:4px">Preencha os coquetéis no orçamento (ou o cardápio no contrato) com o mesmo nome da Ficha.</div></div>';
+  }
 
   // Folhas (dá pra tirar uma da conta)
-  var folhasLista = r.per.antes.concat(r.per.folhas);
+  var folhasLista = r.per.antes.concat(r.per.estAntes, r.per.folhas, r.per.estNo);
+  var grupoFolhas = function(lista, titulo) {
+    if (!lista.length) return '';
+    return '<div style="font-size:11px;font-weight:600;color:var(--text2);margin-top:10px">' + titulo + '</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:4px">' + lista.map(function(s) {
+        return '<label style="font-size:12px;display:flex;gap:5px;align-items:center"><input type="checkbox"' + (_lcFolhasFora[s.id] ? '' : ' checked') +
+          ' onchange="_lcFolhaToggle(\'' + _cuJs(s.id) + '\',this.checked)">' + _cuEsc((fd(s.data) || '') + ' ' + (s.cliente || s.evento || '—')) +
+          (s.estimada ? ' <span style="font-size:10px;color:var(--amber)">estimado' + (s.semProducao ? ', sem produção' : '') + '</span>' : '') +
+          ' <span style="color:var(--text3)">' + (s.convidados || '—') + ' conv.</span></label>';
+      }).join('') + '</div>';
+  };
   html += '<details class="sec" style="padding:10px 14px"' + (folhasLista.length && folhasLista.length <= 6 ? ' open' : '') + '>' +
-    '<summary style="cursor:pointer;font-size:12px;font-weight:600">Folhas na conta (' + nFolhasConta + ' de ' + folhasLista.length + ')</summary>' +
-    (folhasLista.length ? '<div style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px">' + folhasLista.map(function(s) {
-      return '<label style="font-size:12px;display:flex;gap:5px;align-items:center"><input type="checkbox"' + (_lcFolhasFora[s.id] ? '' : ' checked') +
-        ' onchange="_lcFolhaToggle(\'' + _cuJs(s.id) + '\',this.checked)">' + _cuEsc((fd(s.data) || '') + ' ' + (s.cliente || s.evento || '—')) +
-        (r.per.antes.indexOf(s) >= 0 ? ' <span style="font-size:10px;color:var(--amber)">antes do período</span>' : '') +
-        ' <span style="color:var(--text3)">' + (s.convidados || '—') + ' conv.</span></label>';
-    }).join('') + '</div>' : '<div style="font-size:12px;color:var(--text3);margin-top:6px">Nenhuma folha gerada para ' + nomeMes + '.</div>') +
+    '<summary style="cursor:pointer;font-size:12px;font-weight:600">Festas na conta (' + nFolhasConta + ' de ' + folhasLista.length + ') — desmarque para tirar uma</summary>' +
+    (folhasLista.length
+      ? grupoFolhas(r.per.folhas.concat(r.per.estNo), 'Festas de ' + nomeMes) +
+        grupoFolhas(r.per.antes.concat(r.per.estAntes), antesRot + ' — só descontam do estoque, não entram no necessário')
+      : '<div style="font-size:12px;color:var(--text3);margin-top:6px">Nenhuma festa em ' + nomeMes + '.</div>') +
   '</details>';
 
   // Cabeçalho da lista + Sintético / Analítico
@@ -379,11 +468,11 @@ function _lcRender(cont) {
     html += '<div style="padding:20px;text-align:center;color:var(--text3);font-size:13px">' +
       (r.linhas.length ? (_lcSoComprar ? 'O estoque cobre tudo o que as folhas pedem.' : 'Nada com esse filtro.') : 'Nenhum item nas folhas deste período.') + '</div>';
   } else if (_lcModo === 'previsao') {
-    html += _lcHtmlPrevisao(visiveis, r.per.meses, r.per.antes.length > 0, false);
+    html += _lcHtmlPrevisao(visiveis, r.per.meses, temAntes, false);
   } else if (_lcModo === 'sintetico') {
-    html += _lcHtmlSintetico(visiveis, valorTotal);
+    html += _lcHtmlSintetico(visiveis, valorTotal, temAntes ? antesRot : '');
   } else {
-    html += _lcHtmlAnalitico(visiveis, r.conectado);
+    html += _lcHtmlAnalitico(visiveis, r.conectado, temAntes ? antesRot : '');
   }
   html += '</div>';
 
@@ -391,6 +480,11 @@ function _lcRender(cont) {
   html += _cuCaixaSemCadastro(r.semCad, 'folha');
   cont.innerHTML = html;
 }
+
+// "Antes de Jan/27" (festas de hoje até o início do período).
+function _lcAntesRot(per) { return 'Sai antes de ' + _cuLabel(per.meses[0]); }
+// Necessário só das festas do período (sem o que sai antes).
+function _lcNoPer(l) { return Math.max(0, l.total - (l.antes || 0)); }
 
 // Período: De / Até + atalhos.
 function _lcSeletorPeriodo(anoAtual) {
@@ -479,7 +573,7 @@ function _lcValorTxt(l) {
 }
 
 // SINTÉTICO: resumo por categoria + uma linha por item (o que comprar e quanto custa).
-function _lcHtmlSintetico(linhas, valorTotal) {
+function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
   var porCat = {}, ordem = [];
   linhas.forEach(function(l) {
     if (!porCat[l.cat]) { porCat[l.cat] = { itens: [], comprar: 0, valor: 0, semPreco: 0 }; ordem.push(l.cat); }
@@ -500,13 +594,16 @@ function _lcHtmlSintetico(linhas, valorTotal) {
     '</tbody></table>';
 
   html += '<table class="tbl" style="width:100%;font-size:12px"><thead><tr>' +
-    '<th style="text-align:left">Item</th><th style="text-align:right">Precisa</th><th style="text-align:right">Tem em estoque</th><th style="text-align:right">Falta comprar</th><th style="text-align:right">Valor estimado</th></tr></thead><tbody>';
+    '<th style="text-align:left">Item</th><th style="text-align:right">Precisa no período</th><th style="text-align:right">Tem em estoque</th>' +
+    (antesRot ? '<th style="text-align:right">' + _cuEsc(antesRot) + '</th>' : '') +
+    '<th style="text-align:right">Falta comprar</th><th style="text-align:right">Valor estimado</th></tr></thead><tbody>';
   ordem.forEach(function(cat) {
-    html += '<tr><td colspan="5" style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)">' + _cuEsc(cat) + '</td></tr>';
+    html += '<tr><td colspan="' + (antesRot ? 6 : 5) + '" style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)">' + _cuEsc(cat) + '</td></tr>';
     porCat[cat].itens.forEach(function(l) {
       html += '<tr><td>' + _cuEsc(l.info.nome) + (l.consignado ? ' <span style="font-size:10px;color:var(--purple)">consignado</span>' : '') + '</td>' +
-        '<td style="text-align:right;font-family:var(--mono)" title="' + (l.minimo ? 'Folhas: ' + _cuDec(l.total) + ' + mínimo ' + _cuDec(l.minimo) : 'Soma das folhas') + '">' + _lcQtdPlano(l.total + l.minimo, l.info.ins) + '</td>' +
+        '<td style="text-align:right;font-family:var(--mono)" title="' + (l.minimo ? 'Festas: ' + _cuDec(_lcNoPer(l)) + ' + mínimo ' + _cuDec(l.minimo) : 'Soma das festas do período') + '">' + _lcQtdPlano(_lcNoPer(l) + l.minimo, l.info.ins) + '</td>' +
         '<td style="text-align:right;font-family:var(--mono)">' + (l.est != null ? _lcQtdPlano(l.est, l.info.ins) : '<span style="font-size:10px;color:var(--amber)">não achado</span>') + '</td>' +
+        (antesRot ? '<td style="text-align:right;font-family:var(--mono);color:var(--text3)">' + (l.antes > 0.009 ? _lcQtdPlano(l.antes, l.info.ins) : '—') + '</td>' : '') +
         '<td style="text-align:right;font-family:var(--mono);font-weight:700;color:' + _lcCorComprar(l) + '">' + _lcTxtComprar(l) + '</td>' +
         '<td style="text-align:right;font-family:var(--mono)">' + _lcValorTxt(l) + '</td></tr>';
     });
@@ -515,10 +612,11 @@ function _lcHtmlSintetico(linhas, valorTotal) {
 }
 
 // ANALÍTICO: cada item com a conta inteira e quanto cada festa pede.
-function _lcHtmlAnalitico(linhas, conectado) {
-  var nCol = _lcComMinimo ? 7 : 6;
+function _lcHtmlAnalitico(linhas, conectado, antesRot) {
+  var nCol = (_lcComMinimo ? 7 : 6) + (antesRot ? 1 : 0);
   var html = '<table class="tbl" style="width:100%;font-size:12px"><thead><tr>' +
-    '<th style="text-align:left">Item / festa</th><th style="text-align:right">Necessário</th><th style="text-align:right">Estoque</th>' +
+    '<th style="text-align:left">Item / festa</th><th style="text-align:right">Necessário</th><th style="text-align:right">Estoque hoje</th>' +
+    (antesRot ? '<th style="text-align:right">' + _cuEsc(antesRot) + '</th>' : '') +
     (_lcComMinimo ? '<th style="text-align:right">Mínimo</th>' : '') +
     '<th style="text-align:right">Comprar</th><th style="text-align:right">Preço</th><th style="text-align:right">Valor estimado</th></tr></thead><tbody>';
   var catAtual = null;
@@ -536,19 +634,29 @@ function _lcHtmlAnalitico(linhas, conectado) {
       : '<span style="font-size:10px;color:var(--amber)">sem preço</span>';
     html += '<tr style="border-top:2px solid var(--border2)">' +
       '<td style="font-weight:600">' + _cuEsc(l.info.nome) + (l.consignado ? ' <span style="font-size:10px;color:var(--purple)">consignado</span>' : '') + '</td>' +
-      '<td style="text-align:right;font-family:var(--mono);font-weight:600">' + _cuNum(Math.ceil(l.total - 1e-9)) + '</td>' +
+      '<td style="text-align:right;font-family:var(--mono);font-weight:600">' + _cuNum(Math.ceil(_lcNoPer(l) - 1e-9)) + '</td>' +
       '<td style="text-align:right;font-family:var(--mono)">' + estTxt + '</td>' +
+      (antesRot ? '<td style="text-align:right;font-family:var(--mono);color:var(--text3)">' + (l.antes > 0.009 ? _cuNum(Math.ceil(l.antes - 1e-9)) : '—') + '</td>' : '') +
       (_lcComMinimo ? '<td style="text-align:right;font-family:var(--mono);color:var(--text3)">' + (l.minimo ? _cuNum(l.minimo) : '—') + '</td>' : '') +
       '<td style="text-align:right;font-family:var(--mono);font-weight:700;color:' + _lcCorComprar(l) + '">' + _lcTxtComprar(l) + '</td>' +
       '<td style="text-align:right;font-family:var(--mono);color:var(--text3)">' + precoTxt + '</td>' +
       '<td style="text-align:right;font-family:var(--mono)">' + _lcValorTxt(l) + '</td>' +
     '</tr>';
-    l.festas.slice().sort(function(a, b) { return (a.data || '').localeCompare(b.data || ''); }).forEach(function(f) {
+    var fAntes = l.festas.filter(function(f) { return f.antes; });
+    l.festas.filter(function(f) { return !f.antes; }).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).forEach(function(f) {
       html += '<tr style="color:var(--text3);font-size:11px">' +
-        '<td style="padding-left:22px">' + _cuEsc((fd(f.data) || '') + ' ' + f.evento) + (f.forn === 'consignado' ? ' (consignado)' : '') + '</td>' +
+        '<td style="padding-left:22px">' + _cuEsc((fd(f.data) || '') + ' ' + f.evento) + (f.forn === 'consignado' ? ' (consignado)' : '') +
+          (f.estimada ? ' <span style="color:var(--amber)">estimado</span>' : '') + '</td>' +
         '<td style="text-align:right;font-family:var(--mono)">' + _cuDec(f.qtd) + '</td>' +
         '<td colspan="' + (nCol - 2) + '"></td></tr>';
     });
+    if (fAntes.length) {
+      html += '<tr style="color:var(--text3);font-size:11px;font-style:italic">' +
+        '<td style="padding-left:22px" title="' + _cuEsc(fAntes.map(function(f) { return (fd(f.data) || '') + ' ' + f.evento + ': ' + _cuDec(f.qtd); }).join('\n')) + '">' +
+          fAntes.length + ' festa(s) antes do período (' + _cuEsc(fAntes.map(function(f) { return _lcDataCurta(f.data); }).filter(function(x, i, a) { return x && a.indexOf(x) === i; }).join(', ')) + ') — só descontam do estoque</td>' +
+        '<td></td><td></td><td style="text-align:right;font-family:var(--mono)">' + _cuDec(fAntes.reduce(function(t, f) { return t + f.qtd; }, 0)) + '</td>' +
+        '<td colspan="' + (nCol - 4) + '"></td></tr>';
+    }
   });
   return html + '</tbody></table>';
 }
@@ -581,7 +689,7 @@ function _lcTextoLista() {
   u.linhas.forEach(function(l) {
     if (l.cat !== cat) { if (cat !== null) linhas.push(''); cat = l.cat; linhas.push(String(cat).toUpperCase()); }
     var quando = u.meses && u.meses.length > 1 && l.plano ? [].concat(l.plano.antes ? ['antes: ' + _cuNum(l.plano.antes)] : [], l.plano.mes.map(function(q, i) { return q > 0 ? 'até ' + _cuLabel(u.meses[i]) + ': ' + _cuNum(q) : ''; }).filter(Boolean)) : [];
-    linhas.push('- ' + l.info.nome + ': comprar ' + _lcQtdTxtSimples(l.comprar, l.info.ins) + ' (precisa ' + _cuNum(Math.ceil(l.total + l.minimo - 1e-9)) + ', tem ' + (l.est != null ? _cuNum(l.est) : '0') + ')' + (l.consignado ? ' (consignado)' : '') +
+    linhas.push('- ' + l.info.nome + ': comprar ' + _lcQtdTxtSimples(l.comprar, l.info.ins) + ' (precisa ' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + ', tem ' + (l.est != null ? _cuNum(l.est) : '0') + (l.antes > 0.009 ? ', sai antes ' + _cuNum(Math.ceil(l.antes - 1e-9)) : '') + ')' + (l.consignado ? ' (consignado)' : '') +
       (quando.length > 1 ? ' — ' + quando.join(' · ') : ''));
   });
   if (u.produzir.length) {
@@ -612,11 +720,11 @@ function _lcDataCurta(d) {
 function _lcTxtFesta(f) {
   var dt = _lcDataCurta(f.data);
   var conv = Number(f.conv) > 0 ? ' · ' + Number(f.conv) + ' convidado' + (Number(f.conv) === 1 ? '' : 's') : '';
-  return (dt ? dt + ' — ' : '') + f.evento + (f.forn === 'consignado' ? ' (consignado)' : '') + conv;
+  return (dt ? dt + ' — ' : '') + f.evento + (f.forn === 'consignado' ? ' (consignado)' : '') + (f.estimada ? ' (estimado)' : '') + conv;
 }
 // Linhas de "quanto cada festa pede" (impressão do analítico).
 function _lcLinhasFestasImpressao(l, nCol) {
-  return l.festas.slice().sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).map(function(f) {
+  return l.festas.filter(function(f) { return !f.antes; }).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).map(function(f) {
     return '<tr class="festa"><td></td><td>' + _cuEsc(_lcTxtFesta(f)) + '</td>' +
       '<td class="n">' + _cuDec(f.qtd) + '</td><td colspan="' + (nCol - 3) + '"></td></tr>';
   }).join('');
@@ -644,8 +752,8 @@ function lcImprimir() {
     corpo += '<tr><td colspan="6" class="grupo">' + _cuEsc(cat) + ' <span>(' + itens.length + ' ' + (itens.length === 1 ? 'item' : 'itens') + ')</span></td></tr>';
     itens.forEach(function(l) {
       corpo += '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + (l.consignado ? ' <i>(consignado)</i>' : '') + '</td>' +
-        '<td class="n leve">' + _cuNum(Math.ceil(l.total + l.minimo - 1e-9)) + '</td>' +
-        '<td class="n leve">' + (l.est != null ? _cuNum(l.est) : '0') + '</td>' +
+        '<td class="n leve">' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + '</td>' +
+        '<td class="n leve">' + (l.est != null ? _cuNum(l.est) : '0') + (l.antes > 0.009 ? ' <span style="color:#888">(−' + _cuNum(Math.ceil(l.antes - 1e-9)) + ' antes)</span>' : '') + '</td>' +
         '<td class="n"><b class="falta">' + _lcQtdTxtSimples(l.comprar, l.info.ins) + '</b></td>' +
         '<td class="n leve">' + (l.preco.valor ? fR(l.valor) : '—') + '</td></tr>';
       if (analitico) corpo += _lcLinhasFestasImpressao(l, 6);
@@ -657,7 +765,7 @@ function lcImprimir() {
     blocoProd = '<h2>Mix a produzir</h2><div class="nota">Os insumos destes mix já estão somados na lista acima, pela receita (Ficha Técnica do Sistema Separação).</div>' +
       '<table><thead><tr><th></th><th>Mix</th><th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Produzir</th></tr></thead><tbody>' +
       u.produzir.map(function(l) {
-        return '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + '</td><td class="n leve">' + _cuNum(Math.ceil(l.total + l.minimo - 1e-9)) + '</td>' +
+        return '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + '</td><td class="n leve">' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + '</td>' +
           '<td class="n leve">' + (l.est != null ? _cuNum(l.est) : '0') + '</td><td class="n"><b class="falta">Produzir ' + _cuNum(l.produzir) + '</b></td></tr>' +
           (analitico ? _lcLinhasFestasImpressao(l, 5) : '');
       }).join('') + '</tbody></table>';
@@ -688,7 +796,7 @@ function lcImprimir() {
     '<div class="topo"><div><h1>' + _cuEsc(titulo) + '</h1>' +
       '<div class="sub">' + _cuEsc(nomeMes) + ' · ' + u.folhas.length + ' festa' + (u.folhas.length === 1 ? '' : 's') +
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
-    (previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.todas.some(function(l) { return l.antes > 0; }), true) +
+    (previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true) +
       '<div class="rodape">Em cada mês: quanto as folhas usam e, embaixo, quanto precisa estar comprado/produzido antes daquele mês (já descontado o estoque de hoje). Total estimado: ' + fR(valorTotal) + '</div>' :
     '<table><thead><tr><th></th><th>Item</th><th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
       corpo +
