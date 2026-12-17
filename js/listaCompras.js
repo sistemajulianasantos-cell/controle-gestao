@@ -20,6 +20,7 @@ var _lcComPassadas = false;   // incluir festas do mês que já passaram
 var _lcComMinimo = true;      // somar estoque mínimo
 var _lcSoComprar = true;      // mostrar só o que falta comprar
 var _lcEstimar = true;       // estimar eventos sem folha pelo cardápio do contrato (12-17)
+var _lcAgrupar = 'categoria';  // Sintético: agrupar por 'categoria' ou 'fornecedor' (12-17)
 var _lcFolhasFora = {};       // id da folha -> true (tirada da conta, não salva)
 var _lcUltima = null;         // última lista calculada (imprimir / copiar)
 
@@ -249,6 +250,35 @@ function _lcUltimoCustoNF(k) {
   }
   return _lcUltNF[k] || null;
 }
+// Fornecedor do item = o da última Entrada de NF dele (D.entradas); sem NF,
+// o último registrado no Cadastro de Insumos / Preços.
+var _lcUltForn = null;
+function _lcFornecedor(k, ins) {
+  if (!_lcUltForn) {
+    _lcUltForn = {};
+    (D.entradas || []).forEach(function(e) {
+      var f = String(e.forn || '').trim();
+      var kk = _cuCanon(e.prod);
+      var d = String(e.data || '');
+      if (f && kk && (!_lcUltForn[kk] || d >= _lcUltForn[kk].data)) _lcUltForn[kk] = { nome: f, data: d };
+    });
+    setTimeout(function() { _lcUltForn = null; }, 0);
+  }
+  if (_lcUltForn[k]) return _lcUltForn[k];
+  var p = ins && D.precos ? D.precos[ins.nome] : null;
+  var f = (p && p.ultimoFornecedor) || (ins && ins.ultimoFornecedor) || '';
+  return f ? { nome: f, data: (p && p.ultimaCompra) || (ins && ins.ultimaCompra) || '' } : null;
+}
+function _lcFornNome(l) { return l.forn ? l.forn.nome : ''; }
+// Forma da bebida na festa: Romero / Consignado / Cliente.
+function _lcForma(f) {
+  if (f.forn === 'cliente') return 'Cliente';
+  if (f.forn === 'consignado') return 'Consignado';
+  if (f.forn === 'producao') return '';
+  return 'Romero';
+}
+function _lcEhBebida(cat) { var c = _cuNorm(cat).toLowerCase(); return /alcool|bebida|destilad/.test(c) && !/(nao|sem) alcool/.test(c); }
+
 function _lcPreco(k, ins) {
   var porCx = !!(_lcTamCaixa(ins) && /^(CX|CAIXA|FD|FARDO|PCT|PACOTE)/i.test(String((ins && ins.unidadeCompra) || '')));
   var v = ins ? Number(ins.custoReposicao) || 0 : 0;
@@ -383,7 +413,7 @@ function _lcCalcular() {
       antes: l.antes, porMes: l.porMes, plano: plano,
       est: est, minimo: minimo, ficha: ehMix ? fichas[k] : null,
       produzir: ehMix ? falta : 0, comprar: ehMix ? 0 : falta,
-      preco: pr, valor: (!ehMix && pr.valor) ? qtdCobrada * pr.valor : 0 });
+      preco: pr, valor: (!ehMix && pr.valor) ? qtdCobrada * pr.valor : 0, forn: _lcFornecedor(k, info.ins) });
   });
   // Bebida do cliente: se ele desistir, quanto faltaria? Estoque que sobra
   // depois das festas da Romero (sem mínimo) contra o que o cliente traria.
@@ -528,7 +558,7 @@ function _lcRender(cont) {
   } else if (_lcModo === 'sintetico') {
     html += _lcHtmlSintetico(visiveis, valorTotal, temAntes ? antesRot : '');
   } else {
-    html += _lcHtmlAnalitico(visiveis, r.conectado, temAntes ? antesRot : '');
+    html += _lcHtmlAnalitico(visiveis, r.conectado, temAntes ? antesRot : '', r.clientes);
   }
   html += '</div>';
 
@@ -634,16 +664,35 @@ function _lcValorTxt(l) {
 }
 
 // SINTÉTICO: resumo por categoria + uma linha por item (o que comprar e quanto custa).
+var _LC_SEM_FORN = 'Sem fornecedor registrado';
+function _lcGrupoDe(l) { return _lcAgrupar === 'fornecedor' ? (_lcFornNome(l) || _LC_SEM_FORN) : l.cat; }
+// Itens na ordem do agrupamento escolhido (por fornecedor: A-Z, sem fornecedor no fim).
+function _lcOrdenarGrupo(linhas) {
+  if (_lcAgrupar !== 'fornecedor') return linhas;
+  return linhas.slice().sort(function(a, b) {
+    var fa = _lcFornNome(a), fb = _lcFornNome(b);
+    if (!fa !== !fb) return fa ? -1 : 1;
+    return fa.localeCompare(fb, 'pt-BR') || a.info.nome.localeCompare(b.info.nome, 'pt-BR');
+  });
+}
 function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
+  linhas = _lcOrdenarGrupo(linhas);
+  var porFornecedor = _lcAgrupar === 'fornecedor';
   var porCat = {}, ordem = [];
   linhas.forEach(function(l) {
-    if (!porCat[l.cat]) { porCat[l.cat] = { itens: [], comprar: 0, valor: 0, semPreco: 0 }; ordem.push(l.cat); }
-    var c = porCat[l.cat];
+    var g = _lcGrupoDe(l);
+    if (!porCat[g]) { porCat[g] = { itens: [], comprar: 0, valor: 0, semPreco: 0 }; ordem.push(g); }
+    var c = porCat[g];
     c.itens.push(l);
     if (l.comprar > 0) { c.comprar++; c.valor += l.valor; if (!l.preco.valor) c.semPreco++; }
   });
-  var html = '<table class="tbl" style="width:100%;font-size:12px;margin-bottom:6px"><thead><tr>' +
-    '<th style="text-align:left">Categoria</th><th style="text-align:right">Itens a comprar</th><th style="text-align:right">Valor estimado</th><th style="text-align:right">% do total</th></tr></thead><tbody>' +
+  var btnAg = function(v, txt) {
+    return '<button class="sort-btn' + (_lcAgrupar === v ? ' active' : '') + '" onclick="_lcAgrupar=\'' + v + '\';rCompraUso()">' + txt + '</button>';
+  };
+  var html = '<div style="display:flex;gap:6px;align-items:center;padding:6px 14px;font-size:12px;color:var(--text3)">Agrupar por ' + btnAg('categoria', 'Categoria') + btnAg('fornecedor', 'Fornecedor') +
+    '<span style="font-size:11px">Fornecedor = o da última Entrada de NF do item.</span></div>' +
+    '<table class="tbl" style="width:100%;font-size:12px;margin-bottom:6px"><thead><tr>' +
+    '<th style="text-align:left">' + (porFornecedor ? 'Fornecedor' : 'Categoria') + '</th><th style="text-align:right">Itens a comprar</th><th style="text-align:right">Valor estimado</th><th style="text-align:right">% do total</th></tr></thead><tbody>' +
     ordem.map(function(cat) {
       var c = porCat[cat];
       return '<tr><td>' + _cuEsc(cat) + '</td><td style="text-align:right;font-family:var(--mono)">' + c.comprar + '</td>' +
@@ -655,13 +704,15 @@ function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
     '</tbody></table>';
 
   html += '<table class="tbl" style="width:100%;font-size:12px"><thead><tr>' +
-    '<th style="text-align:left">Item</th><th style="text-align:right">Precisa no período</th><th style="text-align:right">Tem em estoque</th>' +
+    '<th style="text-align:left">Item</th><th style="text-align:left">' + (porFornecedor ? 'Categoria' : 'Fornecedor') + '</th><th style="text-align:right">Precisa no período</th><th style="text-align:right">Tem em estoque</th>' +
     (antesRot ? '<th style="text-align:right">' + _cuEsc(antesRot) + '</th>' : '') +
     '<th style="text-align:right">Falta comprar</th><th style="text-align:right">Valor estimado</th></tr></thead><tbody>';
   ordem.forEach(function(cat) {
-    html += '<tr><td colspan="' + (antesRot ? 6 : 5) + '" style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)">' + _cuEsc(cat) + '</td></tr>';
+    html += '<tr><td colspan="' + (antesRot ? 7 : 6) + '" style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)">' + _cuEsc(cat) + '</td></tr>';
     porCat[cat].itens.forEach(function(l) {
       html += '<tr><td>' + _cuEsc(l.info.nome) + '</td>' +
+        '<td style="font-size:11px;color:var(--text2)"' + (!porFornecedor && l.forn && l.forn.data ? ' title="Última NF: ' + _cuEsc(fd(l.forn.data) || l.forn.data) + '"' : '') + '>' +
+          (porFornecedor ? _cuEsc(l.cat) : (_lcFornNome(l) ? _cuEsc(_lcFornNome(l)) : '<span style="color:var(--text3)">—</span>')) + '</td>' +
         '<td style="text-align:right;font-family:var(--mono)" title="' + (l.minimo ? 'Festas: ' + _cuDec(_lcNoPer(l)) + ' + mínimo ' + _cuDec(l.minimo) : 'Soma das festas do período') + '">' + _lcQtdPlano(_lcNoPer(l) + l.minimo, l.info.ins) + '</td>' +
         '<td style="text-align:right;font-family:var(--mono)">' + (l.est != null ? _lcQtdPlano(l.est, l.info.ins) : '<span style="font-size:10px;color:var(--amber)">não achado</span>') + '</td>' +
         (antesRot ? '<td style="text-align:right;font-family:var(--mono);color:var(--text3)">' + (l.antes > 0.009 ? _lcQtdPlano(l.antes, l.info.ins) : '—') + '</td>' : '') +
@@ -673,7 +724,9 @@ function _lcHtmlSintetico(linhas, valorTotal, antesRot) {
 }
 
 // ANALÍTICO: cada item com a conta inteira e quanto cada festa pede.
-function _lcHtmlAnalitico(linhas, conectado, antesRot) {
+function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes) {
+  var cliPorK = {};
+  (clientes || []).forEach(function(c) { cliPorK[c.k] = c; });
   var nCol = (_lcComMinimo ? 7 : 6) + (antesRot ? 1 : 0);
   var html = '<table class="tbl" style="width:100%;font-size:12px"><thead><tr>' +
     '<th style="text-align:left">Item / festa</th><th style="text-align:right">Necessário</th><th style="text-align:right">Estoque hoje</th>' +
@@ -704,11 +757,18 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot) {
       '<td style="text-align:right;font-family:var(--mono)">' + _lcValorTxt(l) + '</td>' +
     '</tr>';
     var fAntes = l.festas.filter(function(f) { return f.antes; });
-    l.festas.filter(function(f) { return !f.antes; }).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).forEach(function(f) {
+    var ehBeb = _lcEhBebida(l.cat);
+    var cli = cliPorK[l.k] ? cliPorK[l.k].festas.filter(function(f) { return !f.antes; }).map(function(f) { return Object.assign({}, f, { forn: 'cliente' }); }) : [];
+    l.festas.filter(function(f) { return !f.antes; }).concat(cli).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).forEach(function(f) {
+      var forma = ehBeb ? _lcForma(f) : '';
+      var corForma = forma === 'Cliente' ? 'var(--amber)' : forma === 'Consignado' ? 'var(--purple)' : 'var(--text2)';
+      var conv = Number(f.conv) > 0 ? Number(f.conv) + ' conv.' : '';
       html += '<tr style="color:var(--text3);font-size:11px">' +
-        '<td style="padding-left:22px">' + _cuEsc((fd(f.data) || '') + ' ' + f.evento) + (f.forn === 'consignado' ? ' (consignado)' : '') +
-          (f.estimada ? ' <span style="color:var(--amber)">estimado</span>' : '') + '</td>' +
-        '<td style="text-align:right;font-family:var(--mono)">' + _cuDec(f.qtd) + '</td>' +
+        '<td style="padding-left:22px">' + _cuEsc((fd(f.data) || '') + ' ' + f.evento) +
+          (conv ? ' <span style="color:var(--text2)">· ' + conv + '</span>' : '') +
+          (forma ? ' <span style="font-weight:600;color:' + corForma + '">· ' + forma + (forma === 'Cliente' ? ' (não entra na compra)' : '') + '</span>' : '') +
+          (f.estimada ? ' <span style="color:var(--amber)">· estimado</span>' : '') + '</td>' +
+        '<td style="text-align:right;font-family:var(--mono)' + (f.forn === 'cliente' ? ';text-decoration:line-through' : '') + '">' + _cuDec(f.qtd) + '</td>' +
         '<td colspan="' + (nCol - 2) + '"></td></tr>';
     });
     if (fAntes.length) {
@@ -786,8 +846,10 @@ function _lcTextoLista() {
   if (!u) return '';
   var linhas = ['LISTA DE COMPRAS - ' + String(u.rotulo || u.mes).toUpperCase(), ''];
   var cat = null;
-  u.linhas.forEach(function(l) {
-    if (l.cat !== cat) { if (cat !== null) linhas.push(''); cat = l.cat; linhas.push(String(cat).toUpperCase()); }
+  var agForn = _lcAgrupar === 'fornecedor';
+  (agForn ? _lcOrdenarGrupo(u.linhas) : u.linhas).forEach(function(l) {
+    var g = agForn ? _lcGrupoDe(l) : l.cat;
+    if (g !== cat) { if (cat !== null) linhas.push(''); cat = g; linhas.push(String(cat).toUpperCase()); }
     var quando = u.meses && u.meses.length > 1 && l.plano ? [].concat(l.plano.antes ? ['antes: ' + _cuNum(l.plano.antes)] : [], l.plano.mes.map(function(q, i) { return q > 0 ? 'até ' + _cuLabel(u.meses[i]) + ': ' + _cuNum(q) : ''; }).filter(Boolean)) : [];
     linhas.push('- ' + l.info.nome + ': comprar ' + _lcQtdTxtSimples(l.comprar, l.info.ins) + ' (precisa ' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + ', tem ' + (l.est != null ? _cuNum(l.est) : '0') + (l.antes > 0.009 ? ', sai antes ' + _cuNum(Math.ceil(l.antes - 1e-9)) : '') + ')' +
       (quando.length > 1 ? ' — ' + quando.join(' · ') : ''));
@@ -820,11 +882,13 @@ function _lcDataCurta(d) {
 function _lcTxtFesta(f) {
   var dt = _lcDataCurta(f.data);
   var conv = Number(f.conv) > 0 ? ' · ' + Number(f.conv) + ' convidado' + (Number(f.conv) === 1 ? '' : 's') : '';
-  return (dt ? dt + ' — ' : '') + f.evento + (f.forn === 'consignado' ? ' (consignado)' : '') + (f.estimada ? ' (estimado)' : '') + conv;
+  var forma = f.ehBeb ? _lcForma(f) : '';
+  return (dt ? dt + ' — ' : '') + f.evento + conv + (forma ? ' · ' + forma : '') + (f.estimada ? ' (estimado)' : '');
 }
 // Linhas de "quanto cada festa pede" (impressão do analítico).
 function _lcLinhasFestasImpressao(l, nCol) {
-  return l.festas.filter(function(f) { return !f.antes; }).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).map(function(f) {
+  var ehBeb = _lcEhBebida(l.cat);
+  return l.festas.filter(function(f) { return !f.antes; }).map(function(f) { return Object.assign({ ehBeb: ehBeb }, f); }).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).map(function(f) {
     return '<tr class="festa"><td></td><td>' + _cuEsc(_lcTxtFesta(f)) + '</td>' +
       '<td class="n">' + _cuDec(f.qtd) + '</td><td colspan="' + (nCol - 3) + '"></td></tr>';
   }).join('');
@@ -844,21 +908,24 @@ function lcImprimir() {
 
   // Agrupa por categoria, na ordem da tela.
   var grupos = [], porCat = {};
-  u.linhas.forEach(function(l) {
-    if (!porCat[l.cat]) { porCat[l.cat] = []; grupos.push(l.cat); }
-    porCat[l.cat].push(l);
+  var agForn = !analitico && _lcAgrupar === 'fornecedor';
+  (agForn ? _lcOrdenarGrupo(u.linhas) : u.linhas).forEach(function(l) {
+    var g = agForn ? _lcGrupoDe(l) : l.cat;
+    if (!porCat[g]) { porCat[g] = []; grupos.push(g); }
+    porCat[g].push(l);
   });
   var corpo = '';
   grupos.forEach(function(cat) {
     var itens = porCat[cat];
-    corpo += '<tr><td colspan="6" class="grupo">' + _cuEsc(cat) + ' <span>(' + itens.length + ' ' + (itens.length === 1 ? 'item' : 'itens') + ')</span></td></tr>';
+    corpo += '<tr><td colspan="7" class="grupo">' + _cuEsc(cat) + ' <span>(' + itens.length + ' ' + (itens.length === 1 ? 'item' : 'itens') + ')</span></td></tr>';
     itens.forEach(function(l) {
       corpo += '<tr class="item"><td class="ck"></td><td>' + _cuEsc(l.info.nome) + '</td>' +
+        '<td class="leve">' + _cuEsc(agForn ? l.cat : (_lcFornNome(l) || '—')) + '</td>' +
         '<td class="n leve">' + _cuNum(Math.ceil(_lcNoPer(l) + l.minimo - 1e-9)) + '</td>' +
         '<td class="n leve">' + (l.est != null ? _cuNum(l.est) : '0') + (l.antes > 0.009 ? ' <span style="color:#888">(−' + _cuNum(Math.ceil(l.antes - 1e-9)) + ' antes)</span>' : '') + '</td>' +
         '<td class="n"><b class="falta">' + _lcQtdTxtSimples(l.comprar, l.info.ins) + '</b></td>' +
         '<td class="n leve">' + (l.preco.valor ? fR(l.valor) : '—') + '</td></tr>';
-      if (analitico) corpo += _lcLinhasFestasImpressao(l, 6);
+      if (analitico) corpo += _lcLinhasFestasImpressao(l, 7);
     });
   });
 
@@ -900,9 +967,9 @@ function lcImprimir() {
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
     (soClientes ? _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true).replace(/^<h2>[^<]*<\/h2>/, '') : previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true) +
       '<div class="rodape">Em cada mês: quanto as folhas usam e, embaixo, quanto precisa estar comprado/produzido antes daquele mês (já descontado o estoque de hoje). Total estimado: ' + fR(valorTotal) + '</div>' :
-    '<table><thead><tr><th></th><th>Item</th><th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
+    '<table><thead><tr><th></th><th>Item</th><th>' + (agForn ? 'Categoria' : 'Fornecedor') + '</th><th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
       corpo +
-      '<tr class="total"><td></td><td>Total estimado</td><td></td><td></td><td></td><td class="n">' + fR(valorTotal) + '</td></tr>' +
+      '<tr class="total"><td></td><td>Total estimado</td><td></td><td></td><td></td><td></td><td class="n">' + fR(valorTotal) + '</td></tr>' +
     '</tbody></table>' + blocoProd) +
     '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
   w.document.close();
