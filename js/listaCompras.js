@@ -39,7 +39,7 @@ function _lcQtdTxt(un, ins) {
   var n = Math.ceil(un - 1e-9);
   if (!m) return _cuNum(n);
   var cx = Math.ceil(n / m - 1e-9);
-  return cx + ' cx <span style="font-size:10px;color:var(--text3)">(faltam ' + _cuNum(n) + ' un)</span>';
+  return cx + ' cx <span style="font-size:10px;color:var(--text3)">(' + _cuNum(cx * m) + ' un)</span>';
 }
 // Quantidade em un, com o equivalente em caixas quando o item é de caixa.
 function _lcQtdPlano(un, ins) {
@@ -53,7 +53,8 @@ function _lcQtdTxtSimples(un, ins) {
   var m = _lcTamCaixa(ins);
   var n = Math.ceil(un - 1e-9);
   if (!m) return _cuNum(n) + ' ' + (_cuUn({ ins: ins }) || 'un').toLowerCase();
-  return Math.ceil(n / m - 1e-9) + ' cx de ' + m + ' (faltam ' + _cuNum(n) + ' un)';
+  var cx = Math.ceil(n / m - 1e-9);
+  return cx + ' cx (' + _cuNum(cx * m) + ' un)';
 }
 
 // Meses do período, em ordem ('AAAA-MM'). Máximo 24.
@@ -454,7 +455,9 @@ function _lcCalcular() {
     var falta = plano.total;
     var ehMix = !!fichas[k];
     var pr = _lcPreco(k, info.ins);
-    var qtdCobrada = pr.porCx ? Math.ceil(falta / _lcTamCaixa(info.ins) - 1e-9) : falta;
+    // Só se compra caixa fechada: item de caixa cobra a caixa inteira.
+    var tamCx = _lcTamCaixa(info.ins);
+    var qtdCobrada = pr.porCx ? Math.ceil(falta / tamCx - 1e-9) : (tamCx ? Math.ceil(falta / tamCx - 1e-9) * tamCx : falta);
     linhas.push({ k: k, info: info, cat: cat, total: l.total, festas: l.festas, consignado: l.consignado,
       antes: l.antes, porMes: l.porMes, plano: plano,
       est: est, minimo: minimo, ficha: ehMix ? fichas[k] : null,
@@ -702,22 +705,21 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
     return (cmp ? '<td' + numAnt + '>' + q(vAnt) + '</td>' : '') + '<td' + numAtu + '>' + q(vAtu) + '</td>';
   };
   var porMesCols = cmp ? 2 : 1;
-  var nCol = 1 + meses.length * porMesCols + (cmp ? 2 : 1) + 5;
+  var nCol = 1 + meses.length * porMesCols + (cmp ? 2 : 1) + 3;
   var html = '<table' + (impressao ? ' class="prev"' : ' class="tbl" style="width:100%;font-size:12px"') + '><thead><tr>' +
     '<th style="text-align:left">Item</th>' +
     meses.map(function(m, i) {
       return (cmp ? '<th' + numAnt + '>' + _cuLabel(cmp.meses[i]) + '</th>' : '') + '<th' + numAtu + '>' + _cuLabel(m) + '</th>';
     }).join('') +
     (cmp ? '<th' + numAnt + '>Total ' + cmp.anoAnt + '</th>' : '') + '<th' + numAtu + '>Total ' + (cmp ? cmp.anoAtual : '') + '</th>' +
-    '<th' + num + '>Estoque hoje</th>' + '<th' + num + ' title="O que as festas de hoje até o início do período gastam do estoque">' + (temAntes ? 'Sai até ' + _cuLabel(_lcMesAnterior(meses[0])) : '') + '</th>' +
-    '<th' + num + '>Comprar</th><th' + num + '>Valor</th><th' + num + '>Acaba em</th></tr></thead><tbody>';
+    '<th' + num + '>Estoque hoje</th><th' + num + '>Comprar</th><th' + num + '>Valor</th></tr></thead><tbody>';
   // convidados / eventos (contratos fechados)
   if (comp) {
     var ln = function(rot, ant, atu) {
       return '<tr' + (impressao ? ' class="item"' : ' style="font-weight:600"') + '><td>' + rot + '</td>' +
         meses.map(function(m, i) { return celMes(ant[i], atu[i]); }).join('') +
         (cmp ? '<td' + numAnt + '>' + q(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q(soma(atu)) + '</td>' +
-        '<td colspan="5"></td></tr>';
+        '<td colspan="3"></td></tr>';
     };
     html += ln('Convidados', comp.anterior.conv, comp.atual.conv) + ln('Eventos', comp.anterior.n, comp.atual.n);
   }
@@ -734,20 +736,19 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
       meses.map(function(m, i) { return celMes(ant[i], l.porMes[i]); }).join('') +
       (cmp ? '<td' + numAnt + '>' + q(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q(soma(l.porMes)) + '</td>' +
       '<td' + num + '>' + (l.est != null ? _cuNum(l.est) : '0') + '</td>' +
-      '<td' + num + '>' + q(l.antes) + '</td>' +
       '<td' + (l.comprar > 0 ? numRed.replace(';background:rgba(127,127,127,.08)', '') : num) + '>' + comprarTxt + '</td>' +
-      '<td' + num + '>' + (l.valor ? fR(l.valor) : '') + '</td>' +
-      '<td' + num + '>' + acabaTxt(l) + '</td></tr>';
+      '<td' + num + '>' + (l.valor ? fR(l.valor) : '') + '</td></tr>';
     if (_lcPrevCompras && (l.plano.antes > 0 || l.plano.mes.some(function(v) { return v > 0; }))) {
       html += '<tr><td style="padding-left:16px;font-size:10px;color:var(--red)">' + (ehMix ? 'produzir' : 'comprar') + ' até o mês</td>' +
         meses.map(function(m, i) { return (cmp ? '<td></td>' : '') + '<td' + numRed + '>' + q(l.plano.mes[i]) + '</td>'; }).join('') +
-        (cmp ? '<td></td>' : '') + '<td></td><td></td><td' + numRed + '>' + q(l.plano.antes) + '</td><td colspan="3"></td></tr>';
+        (cmp ? '<td></td>' : '') + '<td></td><td></td>' +
+        '<td' + numRed + ' title="Precisa chegar antes de ' + _cuLabel(meses[0]) + '">' + (l.plano.antes > 0 ? 'antes de ' + _cuLabel(meses[0]) + ': ' + q(l.plano.antes) : '') + '</td><td></td></tr>';
     }
   });
   html += '</tbody></table>';
   if (!impressao) html += '<div style="font-size:11px;color:var(--text3);padding:8px 14px">' +
     (cmp ? 'Em cinza, o mesmo mês de ' + cmp.anoAnt + ' (folhas de separação de ' + cmp.anoAnt + ': ' + cmp.nFolhasAnt + '); ao lado, ' + cmp.anoAtual + ' (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') +
-    'Comprar = total do período − estoque de hoje (já descontado o que sai antes)' + (_lcComMinimo ? ' + estoque mínimo' : '') + '. "Acaba em" = mês em que o estoque de hoje deixa de cobrir.</div>';
+    'Comprar = total do período − estoque de hoje (já descontado o que as festas até o início do período gastam)' + (_lcComMinimo ? ' + estoque mínimo' : '') + ', arredondado para caixa fechada.</div>';
   return html;
 }
 function _lcMesAnterior(am) {
@@ -1150,7 +1151,7 @@ function lcImprimir() {
       '<div class="sub">' + _cuEsc(nomeMes) + ' · ' + u.folhas.length + ' festa' + (u.folhas.length === 1 ? '' : 's') +
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
     (soClientes ? _lcHtmlEventosCliente(u.eventosCliente, true).replace(/^<h2>[^<]*<\/h2>/, '') + _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true) : previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true, u.comparativo, u.antesRot) +
-      '<div class="rodape">Em cada mês: quanto as folhas usam e, embaixo, quanto precisa estar comprado/produzido antes daquele mês (já descontado o estoque de hoje). Total estimado: ' + fR(valorTotal) + '</div>' :
+      '<div class="rodape">' + (u.comparativo && _lcComparar ? 'Em cinza, o mesmo mês do ano anterior (folhas de separação); ao lado, a previsão (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') + 'Comprar = total do período − estoque de hoje, em caixa fechada. Total estimado: ' + fR(valorTotal) + '</div>' :
     '<table><thead><tr><th></th><th>Item</th><th>' + (agForn ? 'Categoria' : 'Fornecedor') + '</th>' + (analitico ? '<th class="n">Convidados</th><th>Bebidas</th>' : '') + '<th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
       corpo +
       '<tr class="total"><td></td><td>Total estimado</td><td></td>' + (analitico ? '<td></td><td></td>' : '') + '<td></td><td></td><td></td><td class="n">' + fR(valorTotal) + '</td></tr>' +
