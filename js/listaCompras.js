@@ -1166,7 +1166,8 @@ function lcImprimir() {
   var u = _lcUltima;
   var soClientes = u && u.modo === 'clientes';
   if (soClientes && !(u.eventosCliente || []).length) { alert('Nenhum evento com bebida do cliente no período.'); return; }
-  if (!u || (!soClientes && !u.linhas.length && !u.produzir.length)) { alert('Nada a comprar na lista.'); return; }
+  var previsao0 = u && u.modo === 'previsao';
+  if (!u || (!soClientes && !(previsao0 && u.todas.length) && !u.linhas.length && !u.produzir.length)) { alert('Nada a comprar na lista.'); return; }
   var analitico = u.modo === 'analitico';
   var previsao = u.modo === 'previsao';
   var nomeMes = u.rotulo || u.mes;
@@ -1212,7 +1213,7 @@ function lcImprimir() {
   var w = window.open('', '_blank');
   if (!w) { alert('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.'); return; }
   w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + _cuEsc(titulo + ' — ' + nomeMes) + '</title><style>' +
-    (previsao ? '@page{size:A4 landscape;margin:8mm}.prev{font-size:8.5px}.prev td,.prev th{padding:2px 3px}.prev tr.item td{border-top:1.2px solid #999}.prev .ant{color:#888}.prev .atu{background:#f1ede4;font-weight:bold}' : '@page{size:A4;margin:12mm}') +
+    (previsao ? '@page{size:A4 landscape;margin:8mm}.prev{font-size:8px;width:100%}.prev td:first-child{max-width:140px}.prev td,.prev th{padding:2px 3px}.prev tr.item td{border-top:1.2px solid #999}.prev .ant{color:#888}.prev .atu{background:#f1ede4;font-weight:bold}' : '@page{size:A4;margin:12mm}') +
     'body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#222;margin:0}' +
     '.topo{display:flex;align-items:center;gap:14px;margin-bottom:10px}.topo img{width:90px}' +
     'h1{font-size:16px;margin:0;color:#2b3b2a}.sub{color:#555;font-size:11px;margin-top:2px}' +
@@ -1234,7 +1235,7 @@ function lcImprimir() {
     '<div class="topo"><div><h1>' + _cuEsc(titulo) + '</h1>' +
       '<div class="sub">' + _cuEsc(nomeMes) + ' · ' + u.folhas.length + ' festa' + (u.folhas.length === 1 ? '' : 's') +
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
-    (soClientes ? _lcHtmlEventosCliente(u.eventosCliente, true).replace(/^<h2>[^<]*<\/h2>/, '') + _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true) : previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true, u.comparativo, u.antesRot) +
+    (soClientes ? _lcHtmlEventosCliente(u.eventosCliente, true).replace(/^<h2>[^<]*<\/h2>/, '') + _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true) : previsao ? _lcHtmlPrevisao(u.todas, u.meses, u.temAntes, true, u.comparativo, u.antesRot) +
       '<div class="rodape">' + (u.comparativo && _lcComparar ? 'Em cinza, o mesmo mês do ano anterior (consumo real lançado; * = pelas folhas; ° = sem dado); ao lado, a previsão (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') + 'Comprar = total do período − estoque de hoje, em caixa fechada. Total estimado: ' + fR(valorTotal) + '</div>' :
     '<table><thead><tr><th></th><th>Item</th><th>' + (agForn ? 'Categoria' : 'Fornecedor') + '</th>' + (analitico ? '<th class="n">Convidados</th><th>Bebidas</th>' : '') + '<th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
       corpo +
