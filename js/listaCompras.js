@@ -481,8 +481,27 @@ function _lcCalcular() {
   var mesesAnt = per.meses.map(menosAno);
   var folhasAnt = (D.separacoes || []).filter(function(s) { return mesesAnt.indexOf(String(s.data || '').slice(0, 7)) >= 0; });
   var somaAnt = _lcSomar(folhasAnt, mesesAnt);
-  var usoAnt = {};
-  Object.keys(somaAnt.linhas).forEach(function(k) { usoAnt[k] = somaAnt.linhas[k].porMes; });
+  // Por mês: consumo real lançado na Estimativa de Bebidas (D.rcEventos) se
+  // houver evento lançado naquele mês; senão, o que as folhas pediram.
+  var usoAnt = {}, fonteAnt = [];
+  mesesAnt.forEach(function(m, i) {
+    var real = typeof _cuUsoMes === 'function' ? _cuUsoMes(m) : null;
+    if (real && real.eventos > 0) {
+      fonteAnt[i] = 'consumo';
+      Object.keys(real.uso).forEach(function(k) {
+        if (!usoAnt[k]) usoAnt[k] = mesesAnt.map(function() { return 0; });
+        usoAnt[k][i] += real.uso[k];
+      });
+    } else {
+      fonteAnt[i] = folhasAnt.some(function(s) { return String(s.data || '').slice(0, 7) === m; }) ? 'folha' : '';
+      Object.keys(somaAnt.linhas).forEach(function(k) {
+        var v = somaAnt.linhas[k].porMes[i];
+        if (!v) return;
+        if (!usoAnt[k]) usoAnt[k] = mesesAnt.map(function() { return 0; });
+        usoAnt[k][i] += v;
+      });
+    }
+  });
   var evMes = function(lista) {
     var n = lista.map(function() { return 0; }), cv = lista.map(function() { return 0; });
     (D.contratos || []).forEach(function(c) {
@@ -493,7 +512,7 @@ function _lcCalcular() {
     });
     return { n: n, conv: cv };
   };
-  per.comparativo = { meses: mesesAnt, uso: usoAnt, nFolhasAnt: folhasAnt.length, atual: evMes(per.meses), anterior: evMes(mesesAnt),
+  per.comparativo = { meses: mesesAnt, uso: usoAnt, fonte: fonteAnt, nFolhasAnt: folhasAnt.length, atual: evMes(per.meses), anterior: evMes(mesesAnt),
     anoAtual: per.meses[0].slice(0, 4), anoAnt: mesesAnt[0].slice(0, 4) };
   var eventosCliente = _lcEventosCliente(per.antes.concat(per.estAntes, per.folhas, per.estNo), ini);
   return { per: per, linhas: linhas, semCad: semCad, nCliente: soma.nCliente, clientes: clientes, eventosCliente: eventosCliente, conectado: conectado,
@@ -709,7 +728,8 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
   var html = '<table' + (impressao ? ' class="prev"' : ' class="tbl" style="width:100%;font-size:12px"') + '><thead><tr>' +
     '<th style="text-align:left">Item</th>' +
     meses.map(function(m, i) {
-      return (cmp ? '<th' + numAnt + '>' + _cuLabel(cmp.meses[i]) + '</th>' : '') + '<th' + numAtu + '>' + _cuLabel(m) + '</th>';
+      var fnt = cmp ? cmp.fonte[i] : '';
+      return (cmp ? '<th' + numAnt + ' title="' + (fnt === 'consumo' ? 'Consumo real lançado na Estimativa de Bebidas' : fnt === 'folha' ? 'Folhas de Separação' : 'Sem consumo lançado nem folha neste mês') + '">' + _cuLabel(cmp.meses[i]) + (fnt === 'folha' ? '*' : (fnt ? '' : '°')) + '</th>' : '') + '<th' + numAtu + '>' + _cuLabel(m) + '</th>';
     }).join('') +
     (cmp ? '<th' + numAnt + '>Total ' + cmp.anoAnt + '</th>' : '') + '<th' + numAtu + '>Total ' + (cmp ? cmp.anoAtual : '') + '</th>' +
     '<th' + num + '>Estoque hoje</th><th' + num + '>Comprar</th><th' + num + '>Valor</th></tr></thead><tbody>';
@@ -747,7 +767,7 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
   });
   html += '</tbody></table>';
   if (!impressao) html += '<div style="font-size:11px;color:var(--text3);padding:8px 14px">' +
-    (cmp ? 'Em cinza, o mesmo mês de ' + cmp.anoAnt + ' (folhas de separação de ' + cmp.anoAnt + ': ' + cmp.nFolhasAnt + '); ao lado, ' + cmp.anoAtual + ' (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') +
+    (cmp ? 'Em cinza, o mesmo mês de ' + cmp.anoAnt + ': consumo real lançado na Estimativa de Bebidas; mês com * = sem consumo lançado, usa o que as Folhas de Separação pediram; mês com ° = sem consumo e sem folha (fica vazio). Ao lado, ' + cmp.anoAtual + ' (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') +
     'Comprar = total do período − estoque de hoje (já descontado o que as festas até o início do período gastam)' + (_lcComMinimo ? ' + estoque mínimo' : '') + ', arredondado para caixa fechada.</div>';
   return html;
 }
@@ -1151,7 +1171,7 @@ function lcImprimir() {
       '<div class="sub">' + _cuEsc(nomeMes) + ' · ' + u.folhas.length + ' festa' + (u.folhas.length === 1 ? '' : 's') +
       ' · ' + u.linhas.length + ' ' + (u.linhas.length === 1 ? 'item' : 'itens') + ' a comprar · impresso em ' + new Date().toLocaleString('pt-BR') + '</div></div></div>' +
     (soClientes ? _lcHtmlEventosCliente(u.eventosCliente, true).replace(/^<h2>[^<]*<\/h2>/, '') + _lcHtmlClientes(u.clientes, _cuOrdemCategorias(), true) : previsao ? _lcHtmlPrevisao(u.todas.filter(function(l) { return l.comprar > 0 || l.produzir > 0; }), u.meses, u.temAntes, true, u.comparativo, u.antesRot) +
-      '<div class="rodape">' + (u.comparativo && _lcComparar ? 'Em cinza, o mesmo mês do ano anterior (folhas de separação); ao lado, a previsão (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') + 'Comprar = total do período − estoque de hoje, em caixa fechada. Total estimado: ' + fR(valorTotal) + '</div>' :
+      '<div class="rodape">' + (u.comparativo && _lcComparar ? 'Em cinza, o mesmo mês do ano anterior (consumo real lançado; * = pelas folhas; ° = sem dado); ao lado, a previsão (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') + 'Comprar = total do período − estoque de hoje, em caixa fechada. Total estimado: ' + fR(valorTotal) + '</div>' :
     '<table><thead><tr><th></th><th>Item</th><th>' + (agForn ? 'Categoria' : 'Fornecedor') + '</th>' + (analitico ? '<th class="n">Convidados</th><th>Bebidas</th>' : '') + '<th class="n">Precisa</th><th class="n">Estoque</th><th class="n">Comprar</th><th class="n">Valor estimado</th></tr></thead><tbody>' +
       corpo +
       '<tr class="total"><td></td><td>Total estimado</td><td></td>' + (analitico ? '<td></td><td></td>' : '') + '<td></td><td></td><td></td><td class="n">' + fR(valorTotal) + '</td></tr>' +
