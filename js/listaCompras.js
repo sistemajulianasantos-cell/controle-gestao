@@ -829,7 +829,6 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes, eventosCliente)
       '<td style="text-align:right;font-family:var(--mono);color:var(--text3)">' + precoTxt + '</td>' +
       '<td style="text-align:right;font-family:var(--mono)">' + _lcValorTxt(l) + '</td>' +
     '</tr>';
-    var fAntes = l.festas.filter(function(f) { return f.antes; });
     var ehBeb = _lcEhBebida(l.cat);
     var cli = cliPorK[l.k] ? cliPorK[l.k].festas.filter(function(f) { return !f.antes; }).map(function(f) { return Object.assign({}, f, { forn: 'cliente' }); }) : [];
     if (ehBeb) {
@@ -840,30 +839,36 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes, eventosCliente)
         cli.push({ sid: e.id, evento: e.evento, data: e.data, qtd: null, conv: e.conv, forn: 'cliente', estimada: e.estimada, contrato: e.texto });
       });
     }
-    l.festas.filter(function(f) { return !f.antes; }).concat(cli).sort(function(a, b) { return (a.data || '9999').localeCompare(b.data || '9999'); }).forEach(function(f) {
-      var forma = ehBeb ? _lcForma(f) : '';
-      var corForma = forma === 'Cliente' ? 'var(--amber)' : forma === 'Consignado' ? 'var(--purple)' : 'var(--text2)';
+    // Uma linha por festa, cada número na sua coluna: festa do período em
+    // Necessário; festa antes do período em "Sai antes"; produção de mix por último.
+    var ordem = function(f) { return f.forn === 'producao' ? 2 : (f.antes ? 0 : 1); };
+    var num = function(q, riscado) {
+      return '<td style="text-align:right;font-family:var(--mono)' + (riscado ? ';text-decoration:line-through' : '') + '">' + (q == null ? '—' : (q > 0.009 ? _cuDec(q) : '')) + '</td>';
+    };
+    l.festas.concat(cli).sort(function(a, b) { return ordem(a) - ordem(b) || (a.data || '').localeCompare(b.data || ''); }).forEach(function(f) {
+      var prod = f.forn === 'producao';
+      var forma = prod ? 'Produção' : (ehBeb ? _lcForma(f) : '');
+      var corForma = forma === 'Cliente' ? 'var(--amber)' : forma === 'Consignado' ? 'var(--purple)' : forma === 'Produção' ? 'var(--amber)' : 'var(--text2)';
       var ev = evPorSid[f.sid];
-      var tituloForma = forma === 'Cliente' ? (f.contrato ? 'Contrato: ' + f.contrato : 'O cliente traz — não entra na compra') : '';
-      if (ehBeb && f.forn !== 'cliente' && ev && ev.cobre(l.cat, l.info.nome)) {
+      var tituloForma = forma === 'Cliente' ? (f.contrato ? 'Contrato: ' + f.contrato : 'O cliente traz — não entra na compra') : (prod ? f.evento : '');
+      if (!prod && ehBeb && f.forn !== 'cliente' && ev && ev.cobre(l.cat, l.info.nome)) {
         forma = 'Cliente no contrato'; corForma = 'var(--red)';
         tituloForma = 'Contrato: ' + ev.texto + ' — mas a folha marca ' + _lcForma(f) + ', então está entrando na compra. Confira a folha.';
       }
-      html += '<tr style="color:var(--text3);font-size:11px">' +
-        '<td style="padding-left:22px">' + _cuEsc((fd(f.data) || '') + ' ' + f.evento) +
+      var qPer, qAntes;
+      if (prod) { qPer = f.qtdPer != null ? f.qtdPer : f.qtd; qAntes = Math.max(0, f.qtd - qPer); }
+      else if (f.antes) { qPer = 0; qAntes = f.qtd; }
+      else { qPer = f.qtd; qAntes = 0; }
+      var nome = prod ? (f.mix || f.evento) : (fd(f.data) || '') + ' ' + f.evento;
+      html += '<tr style="color:var(--text3);font-size:11px' + (f.antes ? ';opacity:.75' : '') + '">' +
+        '<td style="padding-left:22px"' + (prod ? ' title="' + _cuEsc(f.evento) + '"' : '') + '>' + _cuEsc(nome) +
           (f.estimada ? ' <span style="color:var(--amber)">· estimado</span>' : '') + '</td>' +
-        '<td style="text-align:right;font-family:var(--mono);color:var(--text2)">' + (Number(f.conv) > 0 ? _cuNum(Number(f.conv)) : '—') + '</td>' +
+        '<td style="text-align:right;font-family:var(--mono);color:var(--text2)">' + (Number(f.conv) > 0 ? _cuNum(Number(f.conv)) : '') + '</td>' +
         '<td style="font-weight:600;color:' + corForma + '"' + (tituloForma ? ' title="' + _cuEsc(tituloForma) + '"' : '') + '>' + (forma || '') + '</td>' +
-        '<td style="text-align:right;font-family:var(--mono)' + (f.forn === 'cliente' ? ';text-decoration:line-through' : '') + '">' + (f.qtd == null ? '—' : _cuDec(f.qtd)) + '</td>' +
-        '<td colspan="' + (nCol - 4) + '"></td></tr>';
+        num(f.qtd == null ? null : qPer, f.forn === 'cliente') + '<td></td>' +
+        (antesRot ? num(qAntes, false) : '') +
+        '<td colspan="' + (nCol - 5 - (antesRot ? 1 : 0)) + '"></td></tr>';
     });
-    if (fAntes.length) {
-      html += '<tr style="color:var(--text3);font-size:11px;font-style:italic">' +
-        '<td style="padding-left:22px" title="' + _cuEsc(fAntes.map(function(f) { return (fd(f.data) || '') + ' ' + f.evento + ': ' + _cuDec(f.qtd); }).join('\n')) + '">' +
-          fAntes.length + ' festa(s) antes do período (' + _cuEsc(fAntes.map(function(f) { return _lcDataCurta(f.data); }).filter(function(x, i, a) { return x && a.indexOf(x) === i; }).join(', ')) + ') — só descontam do estoque</td>' +
-        '<td></td><td></td><td></td><td></td><td style="text-align:right;font-family:var(--mono)">' + _cuDec(fAntes.reduce(function(t, f) { return t + f.qtd; }, 0)) + '</td>' +
-        '<td colspan="' + (nCol - 6) + '"></td></tr>';
-    }
   });
   return html + '</tbody></table>';
 }
