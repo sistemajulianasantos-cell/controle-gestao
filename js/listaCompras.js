@@ -258,6 +258,59 @@ function _lcEventosCliente(lista, iniPer) {
   return out.sort(function(a, b) { return (a.data || '').localeCompare(b.data || ''); });
 }
 
+// Consumo REAL do ano anterior pelo retorno do coordenador no Sistema
+// Separação (qtdConsumida das festas com retorno feito). Lido 1x por período.
+var _lcSepAnt = null, _lcSepAntChave = '', _lcSepAntCarregando = false, _lcSepCfg = null;
+function _lcCarregarSepAnt(mesIni, mesFim) {
+  var chave = mesIni + '|' + mesFim;
+  if (_lcSepAntCarregando || _lcSepAntChave === chave) return;
+  if (typeof window.buscarFestasSeparacaoPeriodo !== 'function' || !window.separacaoLogado || !window.separacaoLogado()) return;
+  _lcSepAntCarregando = true;
+  var p1 = mesIni.split('-'), p2 = mesFim.split('-');
+  var ini = new Date(+p1[0], +p1[1] - 1, 1), fim = new Date(+p2[0], +p2[1], 1);
+  Promise.all([window.buscarFestasSeparacaoPeriodo(ini, fim),
+    _lcSepCfg ? null : (window.buscarItemConfigSeparacao ? window.buscarItemConfigSeparacao() : null)]).then(function(res) {
+    _lcSepAntCarregando = false;
+    if (res[1]) {
+      _lcSepCfg = {};
+      res[1].forEach(function(c) {
+        var k = typeof _normalizarChaveEstoqueSep === 'function' ? _normalizarChaveEstoqueSep(c.nomeKey || c.nome || c.id) : _cuNorm(c.nome);
+        if (k) _lcSepCfg[k] = c;
+      });
+    }
+    if (!res[0]) return;
+    _lcSepAnt = res[0]; _lcSepAntChave = chave;
+    _cuRenderSeVisivel();
+  }, function() { _lcSepAntCarregando = false; });
+}
+// { 'AAAA-MM': { festas: n, uso: { chave: qtd } } } só de festas com retorno feito.
+function _lcUsoSepAnt() {
+  var out = {};
+  (_lcSepAnt || []).forEach(function(f) {
+    var feito = typeof _reRetornoFeito === 'function' ? _reRetornoFeito(f) : !!f.retornoFim;
+    if (!feito) return;
+    var d = typeof _reDataISO === 'function' ? _reDataISO(f.data) : String(f.data || '').slice(0, 10);
+    var m = d.slice(0, 7);
+    if (!m) return;
+    var o = out[m] || (out[m] = { festas: 0, uso: {} });
+    o.festas++;
+    (f.itens || []).forEach(function(it) {
+      var cons = Number(it.qtdConsumida) || 0;
+      if (cons <= 0) return;
+      var forn = String(it.fornecimento || (typeof _reFornDoNome === 'function' ? _reFornDoNome(it.nome) : '') || '').toLowerCase();
+      if (forn === 'cliente') return;
+      var cfgK = typeof _normalizarChaveEstoqueSep === 'function' ? _normalizarChaveEstoqueSep(it.nome) : _cuNorm(it.nome);
+      var cfg = _lcSepCfg ? _lcSepCfg[cfgK] : null;
+      var fator = cfg ? (Number(cfg.unidadesPorEmbalagem) || 0) : 0;
+      if (fator > 0 && /^(CX|CAIXA|FD|FARDO|PCT|PACOTE)/i.test(String(it.unidade || '').trim())) cons *= fator;
+      var nome = typeof _reSemSufixo === 'function' ? _reSemSufixo(it.nome) : it.nome;
+      var k = _cuCanon(nome);
+      if (k) o.uso[k] = (o.uso[k] || 0) + cons;
+    });
+  });
+  return out;
+}
+
 function _lcLinhaNova(k, nome, cat, nMeses) {
   var pm = []; for (var i = 0; i < nMeses; i++) pm.push(0);
   return { k: k, nomeFolha: nome, cat: cat, total: 0, festas: [], consignado: false, antes: 0, porMes: pm };
@@ -484,9 +537,18 @@ function _lcCalcular() {
   // Por mês: consumo real lançado na Estimativa de Bebidas (D.rcEventos) se
   // houver evento lançado naquele mês; senão, o que as folhas pediram.
   var usoAnt = {}, fonteAnt = [];
+  if (_lcComparar) _lcCarregarSepAnt(mesesAnt[0], mesesAnt[mesesAnt.length - 1]);
+  var sepAnt = _lcUsoSepAnt();
   mesesAnt.forEach(function(m, i) {
     var real = typeof _cuUsoMes === 'function' ? _cuUsoMes(m) : null;
-    if (real && real.eventos > 0) {
+    if (sepAnt[m] && sepAnt[m].festas > 0) {
+      // 1º o retorno do coordenador (Sistema Separação), que é o consumo item a item.
+      fonteAnt[i] = 'separacao';
+      Object.keys(sepAnt[m].uso).forEach(function(k) {
+        if (!usoAnt[k]) usoAnt[k] = mesesAnt.map(function() { return 0; });
+        usoAnt[k][i] += sepAnt[m].uso[k];
+      });
+    } else if (real && real.eventos > 0) {
       fonteAnt[i] = 'consumo';
       Object.keys(real.uso).forEach(function(k) {
         if (!usoAnt[k]) usoAnt[k] = mesesAnt.map(function() { return 0; });
@@ -729,7 +791,7 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
     '<th style="text-align:left">Item</th>' +
     meses.map(function(m, i) {
       var fnt = cmp ? cmp.fonte[i] : '';
-      return (cmp ? '<th' + numAnt + ' title="' + (fnt === 'consumo' ? 'Consumo real lançado na Estimativa de Bebidas' : fnt === 'folha' ? 'Folhas de Separação' : 'Sem consumo lançado nem folha neste mês') + '">' + _cuLabel(cmp.meses[i]) + (fnt === 'folha' ? '*' : (fnt ? '' : '°')) + '</th>' : '') + '<th' + numAtu + '>' + _cuLabel(m) + '</th>';
+      return (cmp ? '<th' + numAnt + ' title="' + (fnt === 'separacao' ? 'Consumo real do retorno das festas no Sistema Separação' : fnt === 'consumo' ? 'Consumo real lançado na Estimativa de Bebidas' : fnt === 'folha' ? 'Folhas de Separação' : 'Sem consumo lançado nem folha neste mês') + '">' + _cuLabel(cmp.meses[i]) + (fnt === 'folha' ? '*' : (fnt ? '' : '°')) + '</th>' : '') + '<th' + numAtu + '>' + _cuLabel(m) + '</th>';
     }).join('') +
     (cmp ? '<th' + numAnt + '>Total ' + cmp.anoAnt + '</th>' : '') + '<th' + numAtu + '>Total ' + (cmp ? cmp.anoAtual : '') + '</th>' +
     '<th' + num + '>Estoque hoje</th><th' + num + '>Comprar</th><th' + num + '>Valor</th></tr></thead><tbody>';
@@ -767,7 +829,7 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
   });
   html += '</tbody></table>';
   if (!impressao) html += '<div style="font-size:11px;color:var(--text3);padding:8px 14px">' +
-    (cmp ? 'Em cinza, o mesmo mês de ' + cmp.anoAnt + ': consumo real lançado na Estimativa de Bebidas; mês com * = sem consumo lançado, usa o que as Folhas de Separação pediram; mês com ° = sem consumo e sem folha (fica vazio). Ao lado, ' + cmp.anoAtual + ' (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') +
+    (cmp ? 'Em cinza, o mesmo mês de ' + cmp.anoAnt + ': consumo real (retorno das festas no Sistema Separação; sem retorno, o lançado na Estimativa de Bebidas); mês com * = sem consumo lançado, usa o que as Folhas de Separação pediram; mês com ° = sem consumo e sem folha (fica vazio). Ao lado, ' + cmp.anoAtual + ' (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') +
     'Comprar = total do período − estoque de hoje (já descontado o que as festas até o início do período gastam)' + (_lcComMinimo ? ' + estoque mínimo' : '') + ', arredondado para caixa fechada.</div>';
   return html;
 }
