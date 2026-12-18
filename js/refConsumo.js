@@ -860,6 +860,10 @@ function _rcHistResultadosHTML() {
       const mx        = Math.max(...qtys);
       const avgQty    = (mn + mx) / 2; // ponto médio entre mín. e máx., não a média aritmética
       const totalQty  = qtys.reduce((a,b)=>a+b,0);
+      // Total utilizado no filtro (período, tipo, cliente...): todo evento com
+      // consumo do insumo, inclusive os sem nº de convidados (12-17).
+      let totalUsado = 0, nUsado = 0;
+      filtrados.forEach(e => { const q = parseFloat((e.consumo||{})[auditBev] || 0); if (q > 0) { totalUsado += q; nUsado++; } });
       const sug       = _rcSugestao(avgQty, mx);
       const convLabel = (_rcHistConvMin||_rcHistConvMax)
         ? ` · ${_rcHistConvMin||'?'}–${_rcHistConvMax||'?'} conv.` : '';
@@ -872,6 +876,7 @@ function _rcHistResultadosHTML() {
             <div style="text-align:center"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Mínimo</div>${_rcNumQuem(dados, mn, 'min')}</div>
             <div style="text-align:center"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Médio</div><strong style="color:var(--text);font-size:18px">${Math.ceil(avgQty)}</strong></div>
             <div style="text-align:center"><div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Máximo</div>${_rcNumQuem(dados, mx, 'max')}</div>
+            <div style="text-align:center;border:1px solid var(--border2);border-radius:6px;padding:4px 16px" title="Soma do consumo de todos os eventos do filtro (período, tipo, cliente)"><div style="font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Utilizados</div><strong style="color:var(--text);font-size:22px">${_rcNum(totalUsado)}</strong><div style="font-size:10px;color:var(--text3)">em ${nUsado} evento${nUsado!==1?'s':''}</div></div>
             <div style="text-align:center;background:rgba(196,98,45,.12);border-radius:6px;padding:4px 16px"><div style="font-size:10px;color:var(--blue);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Sugestão</div><strong style="color:var(--blue);font-size:22px">${sug}</strong></div>
             ${_rcSugOrcCardHTML(dados)}
           </div>
