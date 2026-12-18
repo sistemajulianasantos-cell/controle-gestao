@@ -604,7 +604,7 @@ function _lcRender(cont) {
     folhas: r.per.antes.concat(r.per.estAntes, r.per.folhas, r.per.estNo).filter(function(s) { return !_lcFolhasFora[s.id]; }),
     comparativo: r.per.comparativo,
     clientes: r.clientes.filter(function(c) { return !fora[c.cat] && (!busca || _cuFiltraBusca([c.k], mapa, busca).length); }),
-    eventosCliente: r.eventosCliente,
+    eventosCliente: r.eventosCliente.filter(function(e) { return !e.antes; }),
     antesRot: _lcAntesRot(r.per), temAntes: r.per.antes.length + r.per.estAntes.length > 0 };
 
   var aComprar = _lcUltima.linhas;
@@ -988,7 +988,8 @@ function _lcHtmlAnalitico(linhas, conectado, antesRot, clientes, eventosCliente)
     var num = function(q, riscado) {
       return '<td style="text-align:right;font-family:var(--mono)' + (riscado ? ';text-decoration:line-through' : '') + '">' + (q == null ? '—' : (q > 0.009 ? _cuDec(q) : '')) + '</td>';
     };
-    l.festas.concat(cli).sort(function(a, b) { return ordem(a) - ordem(b) || (a.data || '').localeCompare(b.data || ''); }).forEach(function(f) {
+    // Festas antes do período não aparecem (12-17: ela filtra 2027 e não quer ver 2026); o que elas gastam fica só na coluna "Sai antes" da linha do item.
+    l.festas.filter(function(f) { return !f.antes; }).concat(cli).sort(function(a, b) { return ordem(a) - ordem(b) || (a.data || '').localeCompare(b.data || ''); }).forEach(function(f) {
       var prod = f.forn === 'producao';
       var forma = prod ? 'Produção' : (ehBeb ? _lcForma(f) : '');
       var corForma = forma === 'Cliente' ? 'var(--amber)' : forma === 'Consignado' ? 'var(--purple)' : forma === 'Produção' ? 'var(--amber)' : 'var(--text2)';
