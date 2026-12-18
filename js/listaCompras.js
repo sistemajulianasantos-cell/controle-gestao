@@ -20,7 +20,8 @@ var _lcComPassadas = false;   // incluir festas do mês que já passaram
 var _lcComMinimo = true;      // somar estoque mínimo
 var _lcSoComprar = true;      // mostrar só o que falta comprar
 var _lcEstimar = true;       // estimar eventos sem folha pelo cardápio do contrato (12-17)
-var _lcComparar = true;       // Previsão: comparar com o mesmo mês do ano anterior (12-17)
+var _lcComparar = true;
+var _lcPrevCompras = false;   // Previsão: linha "comprar até o mês" embaixo de cada item       // Previsão: comparar com o mesmo mês do ano anterior (12-17)
 var _lcAgrupar = 'categoria';  // Sintético: agrupar por 'categoria' ou 'fornecedor' (12-17)
 var _lcFolhasFora = {};       // id da folha -> true (tirada da conta, não salva)
 var _lcUltima = null;         // última lista calculada (imprimir / copiar)
@@ -608,7 +609,8 @@ function _lcRender(cont) {
     '<div style="display:flex;gap:8px;padding:10px 14px;align-items:center;flex-wrap:wrap">' +
       '<span class="sec-title" style="font-size:13px">Lista de compras — ' + nomeMes + '</span>' +
       btnModo('sintetico', 'Sintético') + btnModo('analitico', 'Analítico') + btnModo('previsao', 'Previsão mês a mês') +
-      (_lcModo === 'previsao' ? '<label style="font-size:12px;display:flex;gap:5px;align-items:center;margin-left:6px"><input type="checkbox"' + (_lcComparar ? ' checked' : '') + ' onchange="_lcComparar=this.checked;rCompraUso()">Comparar com o ano anterior</label>' : '') + btnModo('clientes', 'Bebidas do cliente (' + _lcUltima.eventosCliente.length + ' evento' + (_lcUltima.eventosCliente.length === 1 ? '' : 's') + ')') +
+      (_lcModo === 'previsao' ? '<label style="font-size:12px;display:flex;gap:5px;align-items:center;margin-left:6px"><input type="checkbox"' + (_lcComparar ? ' checked' : '') + ' onchange="_lcComparar=this.checked;rCompraUso()">Comparar com o ano anterior</label>' +
+        '<label style="font-size:12px;display:flex;gap:5px;align-items:center;margin-left:6px"><input type="checkbox"' + (_lcPrevCompras ? ' checked' : '') + ' onchange="_lcPrevCompras=this.checked;rCompraUso()">Mostrar quando comprar</label>' : '') + btnModo('clientes', 'Bebidas do cliente (' + _lcUltima.eventosCliente.length + ' evento' + (_lcUltima.eventosCliente.length === 1 ? '' : 's') + ')') +
       (semEstoque ? '<span style="font-size:11px;color:var(--amber)">' + semEstoque + ' item(ns) não achados no estoque (contam como 0)</span>' : '') +
       '<div style="margin-left:auto;display:flex;gap:6px">' +
         '<button class="btn-sm" style="background:var(--bg3);border:1px solid var(--border2)" onclick="lcCopiar()">Copiar lista</button>' +
@@ -680,33 +682,44 @@ function lcPeriodo(ini, fim) {
 // PREVISÃO MÊS A MÊS (12-17): quanto cada mês usa, quando o estoque de hoje
 // acaba e quanto comprar ANTES de cada mês (o plano de antecipar compras).
 function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
-  // Cada item em até 3 linhas alinhadas: usa (folhas) / comprar até o mês /
-  // usou no mesmo mês do ano anterior. Só números nas células (sem texto).
+  // Formato pedido por ela (12-17): mês do ano anterior ao lado do mesmo mês
+  // do ano atual (Jan/26 | Jan/27 | Fev/26 | Fev/27...), convidados no topo,
+  // depois cada item; no fim estoque, compra e valor.
   var cmp = _lcComparar && comp ? comp : null;
   var num = impressao ? ' class="n"' : ' style="text-align:right;font-family:var(--mono)"';
-  var numCor = function(cor, negrito) { return impressao ? ' class="n' + (cor === 'red' ? ' falta' : '') + '"' : ' style="text-align:right;font-family:var(--mono);color:var(--' + cor + ')' + (negrito ? ';font-weight:700' : '') + '"'; };
+  var numAtu = impressao ? ' class="n atu"' : ' style="text-align:right;font-family:var(--mono);background:rgba(127,127,127,.08);font-weight:600"';
+  var numAnt = impressao ? ' class="n ant"' : ' style="text-align:right;font-family:var(--mono);color:var(--text3)"';
+  var numRed = impressao ? ' class="n falta"' : ' style="text-align:right;font-family:var(--mono);color:var(--red);font-weight:700;background:rgba(127,127,127,.08)"';
   var q = function(v) { return v > 0.009 ? _cuNum(Math.ceil(v - 1e-9)) : ''; };
-  var sub = function(txt, cor) { return '<td style="padding-left:16px;font-size:' + (impressao ? '9px' : '10px') + ';color:' + cor + '">' + txt + '</td>'; };
+  var soma = function(arr) { return (arr || []).reduce(function(t, v) { return t + (v || 0); }, 0); };
   var acabaTxt = function(l) {
-    if (l.plano.acaba === null) return impressao ? 'cobre' : '<span style="color:var(--green)">cobre</span>';
-    if (l.plano.acaba === -1) return antesRot ? antesRot.replace(/^Sai antes de /, 'antes de ') : 'antes';
+    if (l.plano.acaba === null) return 'cobre';
+    if (l.plano.acaba === -1) return 'antes de ' + _cuLabel(meses[0]);
     return _cuLabel(meses[l.plano.acaba]);
   };
-  var rotAntes = antesRot ? 'Até ' + _cuLabel(_lcMesAnterior(meses[0])) : '';
-  var nCol = 5 + meses.length + (temAntes ? 1 : 0);
+  // colunas por mês
+  var celMes = function(vAnt, vAtu) {
+    return (cmp ? '<td' + numAnt + '>' + q(vAnt) + '</td>' : '') + '<td' + numAtu + '>' + q(vAtu) + '</td>';
+  };
+  var porMesCols = cmp ? 2 : 1;
+  var nCol = 1 + meses.length * porMesCols + (cmp ? 2 : 1) + 5;
   var html = '<table' + (impressao ? ' class="prev"' : ' class="tbl" style="width:100%;font-size:12px"') + '><thead><tr>' +
-    '<th style="text-align:left">Item</th><th' + num + '>Estoque hoje</th>' +
-    (temAntes ? '<th' + num + ' title="Festas de hoje até o início do período">' + _cuEsc(rotAntes) + '</th>' : '') +
-    meses.map(function(m) { return '<th' + num + '>' + _cuLabel(m) + '</th>'; }).join('') +
-    '<th' + num + '>Acaba em</th><th' + num + '>Total a comprar</th><th' + num + '>Valor</th></tr></thead><tbody>';
-  if (cmp) {
-    var linhaEv = function(rot, arr, cor) {
-      return '<tr>' + sub(rot, cor) + '<td></td>' + (temAntes ? '<td></td>' : '') +
-        arr.map(function(v) { return '<td' + num + (cor ? '' : '') + '>' + (v ? _cuNum(v) : '') + '</td>'; }).join('') + '<td></td><td></td><td></td></tr>';
+    '<th style="text-align:left">Item</th>' +
+    meses.map(function(m, i) {
+      return (cmp ? '<th' + numAnt + '>' + _cuLabel(cmp.meses[i]) + '</th>' : '') + '<th' + numAtu + '>' + _cuLabel(m) + '</th>';
+    }).join('') +
+    (cmp ? '<th' + numAnt + '>Total ' + cmp.anoAnt + '</th>' : '') + '<th' + numAtu + '>Total ' + (cmp ? cmp.anoAtual : '') + '</th>' +
+    '<th' + num + '>Estoque hoje</th>' + '<th' + num + ' title="O que as festas de hoje até o início do período gastam do estoque">' + (temAntes ? 'Sai até ' + _cuLabel(_lcMesAnterior(meses[0])) : '') + '</th>' +
+    '<th' + num + '>Comprar</th><th' + num + '>Valor</th><th' + num + '>Acaba em</th></tr></thead><tbody>';
+  // convidados / eventos (contratos fechados)
+  if (comp) {
+    var ln = function(rot, ant, atu) {
+      return '<tr' + (impressao ? ' class="item"' : ' style="font-weight:600"') + '><td>' + rot + '</td>' +
+        meses.map(function(m, i) { return celMes(ant[i], atu[i]); }).join('') +
+        (cmp ? '<td' + numAnt + '>' + q(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q(soma(atu)) + '</td>' +
+        '<td colspan="5"></td></tr>';
     };
-    html += '<tr><td colspan="' + nCol + '"' + (impressao ? ' class="grupo"' : ' style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)"') + '>Eventos fechados (contratos)</td></tr>' +
-      linhaEv('Eventos ' + cmp.anoAtual, cmp.atual.n, 'var(--text2)') + linhaEv('Eventos ' + cmp.anoAnt, cmp.anterior.n, 'var(--text3)') +
-      linhaEv('Convidados ' + cmp.anoAtual, cmp.atual.conv, 'var(--text2)') + linhaEv('Convidados ' + cmp.anoAnt, cmp.anterior.conv, 'var(--text3)');
+    html += ln('Convidados', comp.anterior.conv, comp.atual.conv) + ln('Eventos', comp.anterior.n, comp.atual.n);
   }
   var catAtual = null;
   linhas.forEach(function(l) {
@@ -715,32 +728,26 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
       html += '<tr><td colspan="' + nCol + '"' + (impressao ? ' class="grupo"' : ' style="background:var(--bg3);font-weight:600;font-size:11px;text-transform:uppercase;color:var(--text2)"') + '>' + _cuEsc(l.cat) + '</td></tr>';
     }
     var ehMix = !!l.ficha;
-    var total = l.comprar > 0 ? (impressao ? _lcQtdTxtSimples(l.comprar, l.info.ins) : _lcQtdTxt(l.comprar, l.info.ins)) : (l.produzir > 0 ? 'produzir ' + _cuNum(l.produzir) : (impressao ? 'ok' : '<span style="color:var(--green)">ok</span>'));
-    html += '<tr' + (impressao ? ' class="item"' : ' style="border-top:2px solid var(--border2)"') + '><td style="font-weight:600">' + _cuEsc(l.info.nome) + (ehMix ? ' <span style="font-size:10px;font-weight:400;color:var(--amber)">mix</span>' : '') + '</td>' +
+    var ant = cmp ? (cmp.uso[l.k] || []) : [];
+    var comprarTxt = l.comprar > 0 ? (impressao ? _lcQtdTxtSimples(l.comprar, l.info.ins) : _lcQtdTxt(l.comprar, l.info.ins)) : (l.produzir > 0 ? 'produzir ' + _cuNum(l.produzir) : 'ok');
+    html += '<tr' + (impressao ? '' : '') + '><td>' + _cuEsc(l.info.nome) + (ehMix ? ' <span style="font-size:10px;color:var(--amber)">mix</span>' : '') + '</td>' +
+      meses.map(function(m, i) { return celMes(ant[i], l.porMes[i]); }).join('') +
+      (cmp ? '<td' + numAnt + '>' + q(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q(soma(l.porMes)) + '</td>' +
       '<td' + num + '>' + (l.est != null ? _cuNum(l.est) : '0') + '</td>' +
-      (temAntes ? '<td' + num + '>' + q(l.antes) + '</td>' : '') +
-      meses.map(function(m, i) { return '<td' + num + '>' + q(l.porMes[i]) + '</td>'; }).join('') +
-      '<td' + num + '>' + acabaTxt(l) + '</td>' +
-      '<td' + numCor(l.comprar > 0 ? 'red' : 'amber', true) + '>' + total + '</td>' +
-      '<td' + num + '>' + (l.valor ? fR(l.valor) : '') + '</td></tr>';
-    var temCompra = l.plano.antes > 0 || l.plano.mes.some(function(v) { return v > 0; });
-    if (temCompra) {
-      html += '<tr>' + sub((ehMix ? 'produzir' : 'comprar') + ' até o mês', ehMix ? 'var(--amber)' : 'var(--red)') + '<td></td>' +
-        (temAntes ? '<td' + numCor(ehMix ? 'amber' : 'red', true) + '>' + q(l.plano.antes) + '</td>' : '') +
-        l.plano.mes.map(function(v) { return '<td' + numCor(ehMix ? 'amber' : 'red', true) + '>' + q(v) + '</td>'; }).join('') + '<td></td><td></td><td></td></tr>';
-    }
-    var ant = cmp ? cmp.uso[l.k] : null;
-    if (ant && ant.some(function(v) { return v > 0.009; })) {
-      var tAnt = ant.reduce(function(t, v) { return t + v; }, 0), tAtu = l.porMes.reduce(function(t, v) { return t + v; }, 0);
-      html += '<tr>' + sub('usou em ' + cmp.anoAnt, 'var(--text3)') + '<td></td>' + (temAntes ? '<td></td>' : '') +
-        ant.map(function(v) { return '<td' + numCor('text3') + '>' + q(v) + '</td>'; }).join('') +
-        '<td></td><td' + numCor('text3') + ' title="Total ' + cmp.anoAnt + ' x ' + cmp.anoAtual + ' (até agora)">' + q(tAnt) + ' em ' + cmp.anoAnt + '<br>' + q(tAtu) + ' em ' + cmp.anoAtual + '</td><td></td></tr>';
+      '<td' + num + '>' + q(l.antes) + '</td>' +
+      '<td' + (l.comprar > 0 ? numRed.replace(';background:rgba(127,127,127,.08)', '') : num) + '>' + comprarTxt + '</td>' +
+      '<td' + num + '>' + (l.valor ? fR(l.valor) : '') + '</td>' +
+      '<td' + num + '>' + acabaTxt(l) + '</td></tr>';
+    if (_lcPrevCompras && (l.plano.antes > 0 || l.plano.mes.some(function(v) { return v > 0; }))) {
+      html += '<tr><td style="padding-left:16px;font-size:10px;color:var(--red)">' + (ehMix ? 'produzir' : 'comprar') + ' até o mês</td>' +
+        meses.map(function(m, i) { return (cmp ? '<td></td>' : '') + '<td' + numRed + '>' + q(l.plano.mes[i]) + '</td>'; }).join('') +
+        (cmp ? '<td></td>' : '') + '<td></td><td></td><td' + numRed + '>' + q(l.plano.antes) + '</td><td colspan="3"></td></tr>';
     }
   });
   html += '</tbody></table>';
-  if (!impressao) html += '<div style="font-size:11px;color:var(--text3);padding:8px 14px">Linha do item = quanto as folhas usam em cada mês. <b style="color:var(--red)">comprar até o mês</b> = quanto precisa chegar antes daquele mês (já descontado o estoque de hoje' +
-    (_lcComMinimo ? '; o estoque mínimo entra no último mês' : '') + ').' + (cmp ? ' <b>usou em ' + cmp.anoAnt + '</b> = o que as folhas do mesmo mês de ' + cmp.anoAnt + ' usaram (' + cmp.nFolhasAnt + ' folhas) — se ' + cmp.anoAtual + ' ainda está abaixo, provavelmente ainda vão entrar eventos.' : '') +
-    ' "Acaba em" = mês em que o estoque de hoje deixa de cobrir.</div>';
+  if (!impressao) html += '<div style="font-size:11px;color:var(--text3);padding:8px 14px">' +
+    (cmp ? 'Em cinza, o mesmo mês de ' + cmp.anoAnt + ' (folhas de separação de ' + cmp.anoAnt + ': ' + cmp.nFolhasAnt + '); ao lado, ' + cmp.anoAtual + ' (folhas + estimados). Convidados e eventos = contratos fechados. ' : '') +
+    'Comprar = total do período − estoque de hoje (já descontado o que sai antes)' + (_lcComMinimo ? ' + estoque mínimo' : '') + '. "Acaba em" = mês em que o estoque de hoje deixa de cobrir.</div>';
   return html;
 }
 function _lcMesAnterior(am) {
@@ -1120,7 +1127,7 @@ function lcImprimir() {
   var w = window.open('', '_blank');
   if (!w) { alert('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.'); return; }
   w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + _cuEsc(titulo + ' — ' + nomeMes) + '</title><style>' +
-    (previsao ? '@page{size:A4 landscape;margin:8mm}.prev{font-size:8.5px}.prev td,.prev th{padding:2px 3px}.prev tr.item td{border-top:1.2px solid #999}' : '@page{size:A4;margin:12mm}') +
+    (previsao ? '@page{size:A4 landscape;margin:8mm}.prev{font-size:8.5px}.prev td,.prev th{padding:2px 3px}.prev tr.item td{border-top:1.2px solid #999}.prev .ant{color:#888}.prev .atu{background:#f1ede4;font-weight:bold}' : '@page{size:A4;margin:12mm}') +
     'body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#222;margin:0}' +
     '.topo{display:flex;align-items:center;gap:14px;margin-bottom:10px}.topo img{width:90px}' +
     'h1{font-size:16px;margin:0;color:#2b3b2a}.sub{color:#555;font-size:11px;margin-top:2px}' +
