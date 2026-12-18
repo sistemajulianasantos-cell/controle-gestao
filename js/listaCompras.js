@@ -1213,7 +1213,7 @@ function lcImprimir() {
   var w = window.open('', '_blank');
   if (!w) { alert('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.'); return; }
   w.document.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + _cuEsc(titulo + ' — ' + nomeMes) + '</title><style>' +
-    (previsao ? '@page{size:A4 landscape;margin:8mm}.prev{font-size:8px;width:100%}.prev td:first-child{max-width:140px}.prev td,.prev th{padding:2px 3px}.prev tr.item td{border-top:1.2px solid #999}.prev .ant{color:#888}.prev .atu{background:#f1ede4;font-weight:bold}' : '@page{size:A4;margin:12mm}') +
+    (previsao ? '@page{size:A4 landscape;margin:8mm}.prev{font-size:8px;width:auto}.prev td,.prev th{white-space:nowrap}.prev td:first-child{white-space:normal;min-width:110px;max-width:150px}.prev td,.prev th{padding:2px 3px}.prev tr.item td{border-top:1.2px solid #999}.prev .ant{color:#888}.prev .atu{background:#f1ede4;font-weight:bold}' : '@page{size:A4;margin:12mm}') +
     'body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#222;margin:0}' +
     '.topo{display:flex;align-items:center;gap:14px;margin-bottom:10px}.topo img{width:90px}' +
     'h1{font-size:16px;margin:0;color:#2b3b2a}.sub{color:#555;font-size:11px;margin-top:2px}' +
@@ -1241,7 +1241,7 @@ function lcImprimir() {
       corpo +
       '<tr class="total"><td></td><td>Total estimado</td><td></td>' + (analitico ? '<td></td><td></td>' : '') + '<td></td><td></td><td></td><td class="n">' + fR(valorTotal) + '</td></tr>' +
     '</tbody></table>' + blocoProd) +
-    '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+    '<script>window.onload=function(){setTimeout(function(){var t=document.querySelector("table.prev");if(t){var a=1040,l=t.scrollWidth;if(l>a)document.body.style.zoom=(a/l).toFixed(3);}window.print()},300)}<\/script></body></html>');
   w.document.close();
   if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }
