@@ -782,8 +782,9 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
     return _cuLabel(meses[l.plano.acaba]);
   };
   // colunas por mês
+  var q0 = function(v) { return v > 0.009 ? _cuNum(Math.ceil(v - 1e-9)) : "0"; }; // mês sem consumo = 0
   var celMes = function(vAnt, vAtu) {
-    return (cmp ? '<td' + numAnt + '>' + q(vAnt) + '</td>' : '') + '<td' + numAtu + '>' + q(vAtu) + '</td>';
+    return (cmp ? '<td' + numAnt + '>' + q0(vAnt) + '</td>' : '') + '<td' + numAtu + '>' + q0(vAtu) + '</td>';
   };
   var porMesCols = cmp ? 2 : 1;
   var nCol = 1 + meses.length * porMesCols + (cmp ? 2 : 1) + 3;
@@ -800,7 +801,7 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
     var ln = function(rot, ant, atu) {
       return '<tr' + (impressao ? ' class="item"' : ' style="font-weight:600"') + '><td>' + rot + '</td>' +
         meses.map(function(m, i) { return celMes(ant[i], atu[i]); }).join('') +
-        (cmp ? '<td' + numAnt + '>' + q(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q(soma(atu)) + '</td>' +
+        (cmp ? '<td' + numAnt + '>' + q0(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q0(soma(atu)) + '</td>' +
         '<td colspan="3"></td></tr>';
     };
     html += ln('Convidados', comp.anterior.conv, comp.atual.conv) + ln('Eventos', comp.anterior.n, comp.atual.n);
@@ -816,7 +817,7 @@ function _lcHtmlPrevisao(linhas, meses, temAntes, impressao, comp, antesRot) {
     var comprarTxt = l.comprar > 0 ? (impressao ? _lcQtdTxtSimples(l.comprar, l.info.ins) : _lcQtdTxt(l.comprar, l.info.ins)) : (l.produzir > 0 ? 'produzir ' + _cuNum(l.produzir) : 'ok');
     html += '<tr' + (impressao ? '' : '') + '><td>' + _cuEsc(l.info.nome) + (ehMix ? ' <span style="font-size:10px;color:var(--amber)">mix</span>' : '') + '</td>' +
       meses.map(function(m, i) { return celMes(ant[i], l.porMes[i]); }).join('') +
-      (cmp ? '<td' + numAnt + '>' + q(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q(soma(l.porMes)) + '</td>' +
+      (cmp ? '<td' + numAnt + '>' + q0(soma(ant)) + '</td>' : '') + '<td' + numAtu + '>' + q0(soma(l.porMes)) + '</td>' +
       '<td' + num + '>' + (l.est != null ? _cuNum(l.est) : '0') + '</td>' +
       '<td' + (l.comprar > 0 ? numRed.replace(';background:rgba(127,127,127,.08)', '') : num) + '>' + comprarTxt + '</td>' +
       '<td' + num + '>' + (l.valor ? fR(l.valor) : '') + '</td></tr>';
