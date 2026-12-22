@@ -446,6 +446,18 @@ async function _segSetMaster(hash, valor) {
   _segGravarMaster(hash, e, valor);
 }
 async function _segGravarMaster(hash, e, valor) {
+  // Relê a lista do servidor antes: gravar a cópia desta aba apagava o que
+  // outra aba tinha mudado (12-22: marcar Eide tirou o Master da Juliana).
+  if (typeof window._lerSenhasServidor === 'function') {
+    try {
+      D.senhas = await window._lerSenhasServidor();
+      e = _segEntry(hash);
+      if (!e) { alert2('Essa senha não existe mais', 'error'); _segRender(); return; }
+    } catch (err) {
+      alert2('Não consegui ler a lista de senhas atual — tente de novo', 'error');
+      return;
+    }
+  }
   e.m = !!valor;
   _segGravarEntry(hash, e);
   await window.svFirebase('senhas');

@@ -2447,11 +2447,11 @@
 <script src="js/planoPagamento.js?v=20261222a"></script>
 <script src="js/_refConsumoData.js?v=20260610z"></script>
 <script src="js/refConsumo.js?v=20261222a"></script>
-<script src="js/seguranca-admin.js?v=20261222a"></script>
+<script src="js/seguranca-admin.js?v=20261222d"></script>
 
 <script type="module">
 import { initializeApp }    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeFirestore, getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, onSnapshot, query, where, documentId, deleteField }
+import { initializeFirestore, getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, onSnapshot, query, where, documentId, deleteField }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, inMemoryPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -2862,7 +2862,10 @@ function _ouvirOrcamentosEmTempoReal() {
 // Aurora) e a da Mitra voltou ao texto antigo (10/2026). Com o listener, toda
 // aba fica com a versão mais nova e a gravação não apaga o que outra fez.
 const CADASTROS_TEMPO_REAL = ['fichas', 'insumos', 'regrasItens', 'categorias', 'medidasIngrediente',
-  'cargos', 'servicos', 'opcionais', 'associacoes', 'copos', 'produtos', 'tiposEvento', 'solicitacoesOrcamento', 'degustacoes'];
+  'cargos', 'servicos', 'opcionais', 'associacoes', 'copos', 'produtos', 'tiposEvento', 'solicitacoesOrcamento', 'degustacoes',
+  // senhas (12-22): marcar Eide como Master numa aba antiga regravou a lista
+  // sem a marca de Master da Juliana. Agora toda aba fica com a lista nova.
+  'senhas'];
 function _ouvirCadastrosEmTempoReal() {
   CADASTROS_TEMPO_REAL.forEach(chave => {
     onSnapshot(doc(db, "dados", chave), (snap) => {
@@ -2871,6 +2874,8 @@ function _ouvirCadastrosEmTempoReal() {
       if (snap.metadata && snap.metadata.hasPendingWrites) return;
       const valor = snap.data().valor;
       if (valor !== undefined) D[chave] = valor;
+      // Mudou quem é Master: refaz o menu desta aba
+      if (chave === 'senhas' && typeof aplicarPerfil === 'function' && perfilAtual) aplicarPerfil(perfilAtual);
     }, (e) => console.error('Erro no listener de ' + chave + ':', e));
   });
 }
@@ -3146,6 +3151,13 @@ async function _uidDaSenha(senha, manterLogado) {
 //  5. dados/senhas: troca só a chave antiga pela nova (updateDoc por campo);
 //  6. apaga acessos/<antiga>.
 // Repetir depois de um erro no meio continua de onde parou.
+// Lista de senhas como está no servidor agora (antes de gravar uma mudança
+// pontual, pra não regravar uma cópia velha desta aba).
+window._lerSenhasServidor = async function() {
+  const s = await getDocFromServer(doc(db, "dados", "senhas"));
+  return (s.exists() && s.data().valor) || {};
+};
+
 window._acessoTrocarPropria = async function(nova, hashAntigo, entradaNova) {
   const hashNovo = await _sha256(nova);
   let uid = window._acessoUid;
