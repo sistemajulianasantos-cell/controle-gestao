@@ -1,6 +1,6 @@
 ﻿// ─── NAV ─────────────────────────────────────────────────────────────────────
 var pageInfo={
-  fechamento:['Dashboard','Visão geral de movimento, giro e inventário'],
+  fechamento:['Dashboard','O que precisa de atenção hoje'],
   'est-mar':['Contagem 30/03/2025','Fechamento de março — 206 produtos'],
   'est-abr':['Contagem 28/04/2025','Fechamento de abril — 206 produtos'],
   contagens:['Contagens Semanais','Histórico e comparativo de contagens'],

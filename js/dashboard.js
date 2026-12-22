@@ -1,107 +1,173 @@
-﻿// ─── DASHBOARD ────────────────────────────────────────────────────────────────
-function rFechamento(){
-  const allF=[...D.festas,...FESTAS_PRELOAD.filter(p=>!D.festas.find(f=>f.id===p.id))];
-  const uso={};
-  nomes.forEach(n=>uso[n]=0);
-  allF.filter(f=>f.status==='encerrada').forEach(f=>{
-    f.itens.forEach(i=>{if(uso[i.prod]!==undefined)uso[i.prod]+=(i.consumido||i.qtd||0);});
-  });
-  D.quebras.forEach(q=>{if(uso[q.prod]!==undefined)uso[q.prod]+=q.qtd;});
+﻿// ─── DASHBOARD — painel do dia a dia (2026-12-22) ─────────────────────────────
+// Substitui o painel antigo (giro do inventário de março/FESTAS_PRELOAD).
+// Cada bloco aparece só para quem tem o módulo dele em ACESSO:
+//   agenda     → próximos eventos
+//   financeiro → parcelas atrasadas / vencendo
+//   orcamento  → solicitações sem orçamento e orçamentos aguardando resposta
+// "Recebido no mês" só para a senha Master (ehMaster em auth.js).
 
-  const prodComMovimento=Object.keys(uso).filter(n=>uso[n]>0);
-  const prodParado=nomes.filter(n=>{const m=MAR[n];return uso[n]===0&&(m.est+m.salao)>0&&m.cat!=='COPOS/TAÇAS';});
-  const totalFat=allF.reduce((a,f)=>a+(f.valor_total_evento||f.itens.reduce((s,i)=>s+Number(i.valor||0),0)),0);
-  const totalQbrVal=QUEBRAS_EVENTO_PRELOAD.reduce((a,ev)=>a+ev.total,0)+D.quebras.filter(q=>!QUEBRAS_PRELOAD.find(p=>p.prod===q.prod&&p.data===q.data&&p.qtd===q.qtd)).reduce((a,q)=>a+q.qtd*Number(q.custo||0),0);
+function _dashPode(m) {
+  return typeof ACESSO === 'undefined' || !perfilAtual || (ACESSO[perfilAtual] || []).includes(m);
+}
+function _dashEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+}
+function _dashSomaDias(iso, n) {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const _DASH_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const _DASH_MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
-  // Valor total do estoque com base na última contagem e preços cadastrados
-  const ultimaContagem=D.contagens.length?D.contagens[D.contagens.length-1]:null;
-  let valorEstoque=0, valorRevenda=0;
-  if(ultimaContagem){
-    ultimaContagem.itens.forEach(item=>{
-      const preco=D.precos[item.prod]||{};
-      const tot=(item.est||0)+(item.salao||0);
-      valorEstoque+=tot*custoEfetivoProduto(item.prod);
-      valorRevenda+=tot*(preco.revenda||0);
-    });
-  }
-
-  // Faturamento e valor do estoque: só a senha Master (ehMaster em auth.js)
-  const _dashMaster = typeof ehMaster !== 'function' || ehMaster();
-  document.getElementById('dash-cards').innerHTML=`
-    <div class="card blue"><div class="card-label">Produtos em movimento</div><div class="card-value">${prodComMovimento.length}</div><div class="card-sub">de ${nomes.length} no inventário</div></div>
-    <div class="card red"><div class="card-label">Produtos parados</div><div class="card-value">${prodParado.length}</div><div class="card-sub">sem nenhuma saída</div></div>
-    ${_dashMaster?`<div class="card green"><div class="card-label">Faturamento eventos</div><div class="card-value">R$ ${totalFat.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div><div class="card-sub">${allF.length} eventos</div></div>`:''}
-    <div class="card amber"><div class="card-label">Custo de quebras</div><div class="card-value">R$ ${totalQbrVal.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div></div>
-    ${_dashMaster&&valorEstoque>0?`<div class="card purple"><div class="card-label">Valor em estoque</div><div class="card-value">R$ ${valorEstoque.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div><div class="card-sub">${valorRevenda>0?'Revenda: R$ '+valorRevenda.toLocaleString('pt-BR',{minimumFractionDigits:0}):''}</div></div>`:''}
-  `;
-
-  // Top 10
-  const top10=Object.entries(uso).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,10);
-  const maxUso=top10[0]?.[1]||1;
-  document.getElementById('dash-top10').innerHTML=top10.map(([nome,qtd])=>{
-    const pct=Math.round((qtd/maxUso)*100);
-    const cat=MAR[nome]?.cat||'';
-    const isCopo=cat==='COPOS/TAÇAS';
-    return`<div style="padding:6px 14px;border-bottom:1px solid var(--border)">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-        <span style="font-size:11px;font-weight:500;color:var(--text)">${nome}</span>
-        <span style="font-family:var(--mono);font-size:11px;font-weight:600;color:${isCopo?'var(--red)':'var(--blue)'}">${fN(qtd)} un</span>
-      </div>
-      <div style="height:6px;background:var(--border);border-radius:3px">
-        <div style="height:6px;width:${pct}%;background:${isCopo?'var(--red)':'var(--blue)'};border-radius:3px;transition:width .3s"></div>
-      </div>
-      <div style="font-size:9px;color:var(--text3);margin-top:2px">${cat}</div>
-    </div>`;
-  }).join('')||'<div style="padding:14px;font-size:12px;color:var(--text3)">Nenhum movimento registrado</div>';
-
-  // Consumo por categoria
-  const porcatF={};
-  nomes.forEach(n=>{if(uso[n]>0){const cat=MAR[n]?.cat||'Outros';porcatF[cat]=(porcatF[cat]||0)+uso[n];}});
-  const catSort=Object.entries(porcatF).sort((a,b)=>b[1]-a[1]);
-  const maxCat=catSort[0]?.[1]||1;
-  const totalCat=catSort.reduce((a,[,v])=>a+v,0);
-  const catColors=['var(--blue)','var(--green)','var(--amber)','var(--red)','var(--purple)','#0E7490','#C2410C','#4D7C0F','#BE185D','#0F766E'];
-  document.getElementById('dash-cat-chart').innerHTML=catSort.map(([cat,qtd],i)=>{
-    const pct=Math.round((qtd/maxCat)*100);
-    const pctTotal=totalCat>0?((qtd/totalCat)*100).toFixed(0):0;
-    return`<div style="margin-bottom:10px">
-      <div style="display:flex;justify-content:space-between;margin-bottom:3px">
-        <span style="font-size:11px;color:var(--text2)">${cat}</span>
-        <span style="font-family:var(--mono);font-size:11px;color:var(--text3)">${fN(qtd)} un (${pctTotal}%)</span>
-      </div>
-      <div style="height:8px;background:var(--border);border-radius:4px">
-        <div style="height:8px;width:${pct}%;background:${catColors[i%catColors.length]};border-radius:4px"></div>
-      </div>
-    </div>`;
-  }).join('')||'<div style="font-size:12px;color:var(--text3)">Nenhum dado</div>';
-
-  // Estoque parado
-  document.getElementById('dash-parado').innerHTML=prodParado.length
-    ?prodParado.sort((a,b)=>(MAR[b].est+MAR[b].salao)-(MAR[a].est+MAR[a].salao)).map(n=>{
-        const tot=MAR[n].est+MAR[n].salao;
-        return`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 14px;border-bottom:1px solid var(--border)">
-          <div><div style="font-size:11px;font-weight:500;color:var(--text)">${n}</div><div style="font-size:9px;color:var(--text3)">${MAR[n].cat}</div></div>
-          <span style="font-family:var(--mono);font-size:11px;font-weight:600;color:var(--amber)">${fN(tot)} un</span>
-        </div>`;
-      }).join('')
-    :'<div style="padding:14px;font-size:12px;color:var(--text3)">Nenhum produto parado 🎉</div>';
-
-  // Quebras por evento
-  const qbrEvt=QUEBRAS_EVENTO_PRELOAD.filter(ev=>ev.total>0).sort((a,b)=>b.total-a.total);
-  const maxQbr=qbrEvt[0]?.total||1;
-  document.getElementById('dash-qbr-chart').innerHTML=qbrEvt.map(ev=>{
-    const pct=Math.round((ev.total/maxQbr)*100);
-    const nomeEvt=ev.evento.length>35?ev.evento.slice(0,33)+'…':ev.evento;
-    return`<div style="margin-bottom:10px">
-      <div style="display:flex;justify-content:space-between;margin-bottom:3px">
-        <span style="font-size:11px;color:var(--text2)">${nomeEvt}</span>
-        <span style="font-family:var(--mono);font-size:11px;font-weight:600;color:var(--red)">R$ ${ev.total.toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
-      </div>
-      <div style="height:8px;background:var(--border);border-radius:4px">
-        <div style="height:8px;width:${pct}%;background:var(--red);border-radius:4px;opacity:${0.5+0.5*(ev.total/maxQbr)}"></div>
-      </div>
-      <div style="font-size:9px;color:var(--text3);margin-top:2px">${fd(ev.data)} · ${ev.itens.length} peça${ev.itens.length!==1?'s':''}</div>
-    </div>`;
-  }).join('')||'<div style="font-size:12px;color:var(--text3)">Nenhuma quebra registrada</div>';
+function _dashDiasAte(iso, hoje) {
+  return Math.round((new Date(iso + 'T12:00:00') - new Date(hoje + 'T12:00:00')) / 86400000);
+}
+function _dashQuando(iso, hoje) {
+  const n = _dashDiasAte(iso, hoje);
+  if (n === 0) return 'hoje';
+  if (n === 1) return 'amanhã';
+  if (n < 0) return 'há ' + (-n) + ' dia' + (n === -1 ? '' : 's');
+  return 'em ' + n + ' dias';
 }
 
+// Card do topo (clicável quando leva a uma tela)
+function _dashCard(rotulo, valor, sub, cor, pagina) {
+  return `<div class="dash-kpi${pagina ? ' dash-click' : ''}" ${pagina ? `onclick="go('${pagina}')"` : ''}>
+    <div class="dash-kpi-lbl">${rotulo}</div>
+    <div class="dash-kpi-val${String(valor).startsWith("R$") ? " dash-rs" : ""}" style="color:${cor || 'var(--text)'}">${valor}</div>
+    ${sub ? `<div class="dash-kpi-sub">${sub}</div>` : ''}
+  </div>`;
+}
+function _dashBloco(titulo, pagina, linkTxt, corpo) {
+  return `<div class="dash-bloco">
+    <div class="dash-bloco-head">
+      <span>${titulo}</span>
+      ${pagina ? `<button class="dash-link" onclick="go('${pagina}')">${linkTxt || 'Abrir'}</button>` : ''}
+    </div>
+    <div class="dash-bloco-corpo">${corpo}</div>
+  </div>`;
+}
+const _dashVazio = t => `<div class="dash-vazio">${t}</div>`;
+
+function rFechamento() {
+  const el = document.getElementById('dash-painel');
+  if (!el) return;
+  const hoje = td();
+  const mesAtual = hoje.slice(0, 7);
+  const fim7 = _dashSomaDias(hoje, 7);
+  const fim14 = _dashSomaDias(hoje, 14);
+  const master = typeof ehMaster !== 'function' || ehMaster();
+
+  const cards = [];
+  const colEsq = [];
+  const colDir = [];
+
+  // ── Eventos ──
+  if (_dashPode('agenda')) {
+    const ag = (D.agenda || []).filter(ev => ev && /^\d{4}-\d{2}-\d{2}/.test(ev.data || ''));
+    const prox = ag.filter(ev => ev.data >= hoje && ev.data <= fim14)
+      .sort((a, b) => (a.data + (a.hrInicio || '')).localeCompare(b.data + (b.hrInicio || '')));
+    const semana = ag.filter(ev => ev.data >= hoje && ev.data <= fim7);
+    const doMes = ag.filter(ev => ev.data.slice(0, 7) === mesAtual);
+    const convSemana = semana.reduce((s, ev) => s + (parseInt(ev.convidados, 10) || 0), 0);
+    cards.push(_dashCard('Eventos em 7 dias', semana.length, convSemana ? fN(convSemana) + ' convidados' : '', 'var(--blue)', 'agenda'));
+    cards.push(_dashCard('Eventos neste mês', doMes.length, _DASH_MES[parseInt(mesAtual.slice(5), 10) - 1] + '/' + mesAtual.slice(0, 4), 'var(--text)', 'agenda'));
+
+    const linhas = prox.map(ev => {
+      const d = new Date(ev.data + 'T12:00:00');
+      const n = _dashDiasAte(ev.data, hoje);
+      const det = [ev.local, ev.convidados ? fN(ev.convidados) + ' conv.' : '', ev.hrInicio ? ev.hrInicio + (ev.hrFim ? '–' + ev.hrFim : '') : ''].filter(Boolean).map(_dashEsc).join(' · ');
+      return `<div class="dash-ev${n <= 1 ? ' dash-ev-perto' : ''}">
+        <div class="dash-ev-data"><div class="dash-ev-dia">${d.getDate()}</div><div class="dash-ev-mes">${_DASH_MES[d.getMonth()]} · ${_DASH_SEM[d.getDay()]}</div></div>
+        <div class="dash-ev-info">
+          <div class="dash-ev-nome">${_dashEsc(ev.nome || 'Evento')}</div>
+          <div class="dash-ev-det">${det || (ev.tipo ? _dashEsc(ev.tipo) : '')}</div>
+        </div>
+        <div class="dash-ev-quando">${_dashQuando(ev.data, hoje)}</div>
+      </div>`;
+    }).join('');
+    colEsq.push(_dashBloco('Próximos eventos <small>14 dias</small>', 'agenda', 'Ver agenda', linhas || _dashVazio('Nenhum evento nos próximos 14 dias.')));
+  }
+
+  // ── Cobranças ──
+  if (_dashPode('financeiro')) {
+    const fin = D.financeiro || [];
+    const venc = f => (typeof _finVencimentoEfetivo === 'function' ? _finVencimentoEfetivo(f) : f.vencimento) || '';
+    const abertas = fin.filter(f => f.status !== 'pago' && Number(f.valorNum) > 0 && !f.aprovacaoPendente);
+    const atrasadas = abertas.filter(f => { const v = venc(f); return v && v < hoje; });
+    const proximas = abertas.filter(f => { const v = venc(f); return v && v >= hoje && v <= fim7; });
+    const soma = l => l.reduce((s, f) => s + (Number(f.valorNum) || 0), 0);
+    const aprov = fin.filter(f => f.aprovacaoPendente).length;
+    cards.push(_dashCard('Parcelas atrasadas', atrasadas.length, atrasadas.length ? fR(soma(atrasadas)) : 'nada atrasado', atrasadas.length ? 'var(--red)' : 'var(--green)', 'financeiro'));
+    cards.push(_dashCard('Vencem em 7 dias', proximas.length, proximas.length ? fR(soma(proximas)) : '', 'var(--amber)', 'financeiro'));
+    if (master) {
+      const recebido = fin.filter(f => f.status === 'pago' && (f.dataPagamento || '').slice(0, 7) === mesAtual)
+        .reduce((s, f) => s + (f.valorPago != null ? Number(f.valorPago) || 0 : Number(f.valorNum) || 0), 0);
+      cards.push(_dashCard('Recebido neste mês', fR(recebido) === '—' ? 'R$ 0' : fR(recebido), 'pela data do pagamento', 'var(--green)', 'financeiro'));
+    }
+
+    const lista = atrasadas.concat(proximas).sort((a, b) => venc(a).localeCompare(venc(b))).slice(0, 8);
+    const linhas = lista.map(f => {
+      const v = venc(f);
+      const atr = v < hoje;
+      return `<div class="dash-lin">
+        <div class="dash-lin-info">
+          <div class="dash-lin-nome">${_dashEsc(f.contrato || f.evento || 'Parcela')}</div>
+          <div class="dash-lin-det">${_dashEsc(f.descricao || '')}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="dash-lin-val">${fR(Number(f.valorNum) || 0)}</div>
+          <div class="dash-tag ${atr ? 'dash-tag-red' : 'dash-tag-amber'}">${atr ? 'venceu ' + fd(v) : 'vence ' + _dashQuando(v, hoje)}</div>
+        </div>
+      </div>`;
+    }).join('');
+    const extra = (atrasadas.length + proximas.length > 8 ? `<div class="dash-mais">e mais ${atrasadas.length + proximas.length - 8} no Contas a Receber</div>` : '')
+      + (aprov ? `<div class="dash-mais">${aprov} pagamento${aprov > 1 ? 's' : ''} aguardando aprovação</div>` : '');
+    colDir.push(_dashBloco('Cobranças', 'financeiro', 'Contas a Receber', (linhas || _dashVazio('Nenhuma parcela atrasada ou vencendo nesta semana.')) + extra));
+  }
+
+  // ── Comercial ──
+  if (_dashPode('orcamento')) {
+    const sols = D.solicitacoesOrcamento || [];
+    const st = s => String(s.status || 'PENDENTE').trim().toUpperCase();
+    const futuro = s => !s.dataEvento || s.dataEvento >= hoje;
+    const pend = sols.filter(s => st(s) === 'PENDENTE' && futuro(s));
+    const env = sols.filter(s => st(s) === 'ENVIADO' && futuro(s));
+    cards.push(_dashCard('Pedidos sem orçamento', pend.length, 'solicitações pendentes', pend.length ? 'var(--amber)' : 'var(--text)', 'solicitacao'));
+    cards.push(_dashCard('Aguardando resposta', env.length, 'orçamentos enviados', 'var(--purple)', 'solicitacao'));
+
+    const linha = (s, rot, cls) => `<div class="dash-lin">
+        <div class="dash-lin-info">
+          <div class="dash-lin-nome">${_dashEsc(s.cliente || '—')}</div>
+          <div class="dash-lin-det">${_dashEsc([s.tipoEvento, s.dataEvento ? fd(s.dataEvento) : '', s.pax ? s.pax + ' pax' : ''].filter(Boolean).join(' · '))}</div>
+        </div>
+        <div class="dash-tag ${cls}">${rot}</div>
+      </div>`;
+    const porData = (a, b) => (a.dataEvento || '9999').localeCompare(b.dataEvento || '9999');
+    const linhas = pend.slice().sort(porData).slice(0, 5).map(s => linha(s, 'fazer orçamento', 'dash-tag-amber')).join('')
+      + env.slice().sort(porData).slice(0, 5).map(s => linha(s, 'aguardando', 'dash-tag-purple')).join('');
+    colDir.push(_dashBloco('Comercial', 'solicitacao', 'Solicitações', linhas || _dashVazio('Nenhum pedido pendente.')));
+  }
+
+  const nome = (typeof nomeUsuarioDaSenha === 'function' && nomeUsuarioDaSenha(senhaHashAtual)) || '';
+  const h = new Date().getHours();
+  const saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const dHoje = new Date(hoje + 'T12:00:00');
+  const dataTxt = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'][dHoje.getDay()]
+    + ', ' + dHoje.getDate() + ' de ' + ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][dHoje.getMonth()];
+
+  // Uma coluna só quando um dos lados está vazio (ex.: Operacional só tem eventos)
+  const duas = colEsq.length && colDir.length;
+  el.innerHTML = `
+    <div class="dash-ola">
+      <div class="dash-ola-t">${saud}${nome ? ', ' + _dashEsc(nome.split(' ')[0]) : ''}</div>
+      <div class="dash-ola-s">${dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1)}</div>
+    </div>
+    ${cards.length ? `<div class="dash-kpis">${cards.join('')}</div>` : ''}
+    <div class="dash-grid${duas ? '' : ' dash-grid-1'}">
+      ${colEsq.length ? `<div class="dash-col">${colEsq.join('')}</div>` : ''}
+      ${colDir.length ? `<div class="dash-col">${colDir.join('')}</div>` : ''}
+    </div>
+    ${!cards.length ? _dashVazio('Nada para mostrar no seu acesso.') : ''}`;
+}

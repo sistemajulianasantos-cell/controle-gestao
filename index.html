@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon-rc.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261222a">
+<link rel="stylesheet" href="style.css?v=20261222b">
 </head>
 <body>
 
@@ -118,7 +118,7 @@
          as páginas continuam no código). data-master="1" = só a senha Master
          vê (ehMaster em js/auth.js). -->
 
-    <div class="nav-item active" data-page="fechamento" data-modulo="estoque" onclick="go('fechamento')">Dashboard</div>
+    <div class="nav-item active" data-page="fechamento" onclick="go('fechamento')">Dashboard</div>
 
     <div class="nav-group">
       <div class="nav-group-header" onclick="toggleNavGroup(this)">
@@ -229,27 +229,7 @@
 
     <!-- ═══ DASHBOARD ═══ -->
     <div id="page-fechamento" class="page active">
-      <div class="cards" id="dash-cards" style="margin-bottom:16px"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
-        <div class="sec">
-          <div class="sec-head"><span class="sec-title">Top 10 — Mais usados no período</span></div>
-          <div id="dash-top10" style="padding:8px 0"></div>
-        </div>
-        <div class="sec">
-          <div class="sec-head"><span class="sec-title">Consumo por categoria</span></div>
-          <div id="dash-cat-chart" style="padding:12px 16px"></div>
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
-        <div class="sec">
-          <div class="sec-head"><span class="sec-title">Produtos parados — sem nenhuma saída</span></div>
-          <div id="dash-parado" style="padding:8px 0;max-height:280px;overflow-y:auto"></div>
-        </div>
-        <div class="sec">
-          <div class="sec-head"><span class="sec-title">Quebras por evento</span></div>
-          <div id="dash-qbr-chart" style="padding:12px 16px"></div>
-        </div>
-      </div>
+      <div id="dash-painel"></div>
     </div>
 
     <!-- ═══ ESTOQUE MAR ═══ -->
@@ -2409,7 +2389,7 @@
 <script src="js/globals.js?v=20261215a"></script>
 <script src="js/timbrado.js?v=20261207b"></script>
 <!-- ── Módulos do sistema ── -->
-<script src="js/dashboard.js?v=20261222a"></script>
+<script src="js/dashboard.js?v=20261222b"></script>
 <script src="js/estoques.js?v=20260610z"></script>
 <script src="js/contagens.js?v=20260610z"></script>
 <script src="js/precos.js?v=20260804a"></script>
@@ -2419,7 +2399,7 @@
 <script src="js/festas.js?v=20261214a"></script>
 <script src="js/relatorio.js?v=20260610z"></script>
 <script src="js/fornecedores.js?v=20261012e"></script>
-<script src="js/nav.js?v=20261222a"></script>
+<script src="js/nav.js?v=20261222b"></script>
 <script src="js/auth.js?v=20261222a"></script>
 <script src="js/contratos.js?v=20261215a"></script>
 <script src="js/agenda.js?v=20261012e"></script>
