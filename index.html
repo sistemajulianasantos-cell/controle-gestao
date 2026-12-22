@@ -1034,6 +1034,7 @@
         <button class="sort-btn"        id="cv-manual"   onclick="setContratoView('manual')">✏️ Novo contrato manual</button>
         <button class="sort-btn"        id="cv-importar" onclick="setContratoView('importar')">📥 Importar via PDF</button>
         <button class="btn-sm" onclick="abrirModalConferirValores()" style="margin-left:auto;background:var(--border);color:var(--green);border:1px solid var(--green)" title="Compara o valor de cada contrato com as parcelas 20%/80% já lançadas no Financeiro (inclusive já pagas)">💰 Conferir valores</button>
+        <button class="btn-sm" onclick="abrirVincularPropostas()" style="background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-dim)" title="Liga contratos feitos fora do sistema às propostas (orçamentos) lançadas">Vincular propostas</button>
         <button class="btn-sm" onclick="repararVinculosContratos()" style="background:var(--border);color:var(--amber);border:1px solid var(--amber)" title="Corrige vínculos quebrados entre contratos, agenda, financeiro e produção">🔧 Reparar vínculos</button>
       </div>
 
@@ -2435,12 +2436,13 @@
 <script src="js/fichaTecnica.js?v=20261222a"></script>
 <script src="js/separacao.js?v=20261222a"></script>
 <script src="js/equipe.js?v=20261222a"></script>
-<script src="js/solicitacaoOrcamento.js?v=20261222e"></script>
+<script src="js/solicitacaoOrcamento.js?v=20261222f"></script>
 <script src="js/orcamento.js?v=20261222e"></script>
 <script src="js/orcCalc.js?v=20261222a"></script>
 <script src="js/orcCalculos.js?v=20261222a"></script>
 <script src="js/orcProposta.js?v=20261222e"></script>
-<script src="js/orcContrato.js?v=20261222a"></script>
+<script src="js/orcContrato.js?v=20261222f"></script>
+<script src="js/vincularPropostas.js?v=20261222f"></script>
 <script src="js/orcRelatorio.js?v=20261207t"></script>
 <script src="js/degustacao.js?v=20261222a"></script>
 <script src="js/conciliacao.js?v=20261222a"></script>

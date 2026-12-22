@@ -76,6 +76,13 @@ function orcContratoBotaoHTML(orc, pararClique) {
     return '<button class="btn-sm" onclick="' + stop + 'orcBaixarContrato(\'' + orc.id + '\')" title="Contrato já gerado para este orçamento — clique para baixar o .docx de novo" style="background:var(--bg3);color:var(--green);border:1px solid var(--green)">Contrato gerado</button>' +
       '<button class="btn-sm" onclick="' + stop + 'orcAbrirAtualizarContrato(\'' + orc.id + '\')" title="Mudar valor ou dados do contrato e gerar o Word de novo" style="background:var(--bg3);color:var(--blue);border:1px solid var(--blue)">Atualizar contrato</button>';
   }
+  // Contrato feito fora do sistema, vinculado em Contratos → Vincular propostas
+  // (ou pela tela Resultado por Evento): só avisa, não gera/baixa Word.
+  var ext = (D.contratos || []).find(function(c) { return c.status !== 'cancelado' && (c.id === orc.contratoExternoId || c.orcamentoId === orc.id); });
+  if (ext) {
+    return '<span title="Contrato de ' + String(ext.nome || '').replace(/"/g, '&quot;') + ' — feito fora do sistema" style="font-size:11px;font-weight:600;color:var(--green);background:var(--green-bg);padding:4px 10px;border-radius:999px;white-space:nowrap">Contrato fora do sistema</span>' +
+      (orc.contratoExternoId ? ' <button class="btn-sm" onclick="' + stop + 'desvincularContratoExterno(\'' + orc.id + '\')" title="Soltar este orçamento do contrato" style="background:var(--bg3);color:var(--text2)">Desfazer</button>' : '');
+  }
   return '<button class="btn-sm" onclick="' + stop + 'orcAbrirGerarContrato(\'' + orc.id + '\')" title="Gerar o contrato deste orçamento" style="background:var(--blue-solid);color:#fff">Gerar contrato</button>';
 }
 

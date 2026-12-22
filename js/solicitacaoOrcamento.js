@@ -217,8 +217,18 @@ function _solPropostaGerada(s) {
   var criado = o.criadoEm || (/^ORC(\d{13})/.test(o.id || '') ? new Date(Number(o.id.slice(3, 16))).toISOString() : '');
   return !!criado && criado < SOL_PROPOSTA_CORTE;
 }
+// Orçamento com contrato (gerado no sistema ou vinculado a um de fora, em
+// Contratos → Vincular propostas) = fechou: APROVADO.
+function _solTemContrato(s) {
+  var o = _solOrcDe(s);
+  if (!o) return false;
+  return (D.contratos || []).some(function(c) {
+    return c.status !== 'cancelado' && (c.id === o.contratoId || c.id === o.contratoExternoId || c.orcamentoId === o.id);
+  });
+}
 function _solStatusDe(s) {
   var st = String(s.status || 'PENDENTE').trim().toUpperCase();
+  if ((st === 'PENDENTE' || st === 'ENVIADO') && _solTemContrato(s)) return 'APROVADO';
   return st === 'PENDENTE' && _solPropostaGerada(s) ? 'ENVIADO' : st;
 }
 
@@ -323,7 +333,7 @@ function _solBuildLista() {
           '<td style="padding:8px 12px;text-align:center">' + (s.pax || '—') + '</td>' +
           '<td style="padding:8px 12px;font-size:11px;max-width:160px" title="' + (s.servicosOrcados || '') + '">' + (s.servicosOrcados || '—') + '</td>' +
           '<td style="padding:8px 12px">' +
-            '<span style="background:' + cor.bg + ';color:' + cor.cor + ';font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap"' + (stEf !== String(s.status || 'PENDENTE').trim().toUpperCase() ? ' title="Proposta já gerada no orçamento"' : '') + '>' + stEf + '</span>' +
+            '<span style="background:' + cor.bg + ';color:' + cor.cor + ';font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap"' + (stEf !== String(s.status || 'PENDENTE').trim().toUpperCase() ? (stEf === 'APROVADO' ? ' title="Orçamento com contrato"' : ' title="Proposta já gerada no orçamento"') : '') + '>' + stEf + '</span>' +
           '</td>' +
           '<td style="padding:8px 12px;font-size:11px;color:var(--text3);white-space:nowrap">' + (_solHoraTexto(s.hora) || '—') + '</td>' +
           '<td style="padding:8px 12px;font-size:11px;color:var(--text3);max-width:180px" title="' + (s.observacao ? 'Obs.: ' + s.observacao : '') + '">' + (s.bebidas || '—') + '</td>' +
