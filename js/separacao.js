@@ -786,7 +786,7 @@ function sepCarregarProducao(prodId) {
         return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text3);margin-bottom:8px">' +
           '<span>Do ' + _coqContrato.origem + ': ' + _coqContrato.ids.length + ' coquetel(is)' +
             (faltamMarcar ? ' — ' + faltamMarcar + ' ainda não marcado(s)' : ' — todos marcados') + '</span>' +
-          (faltamMarcar ? '<button class="btn-sm" onclick="sepPuxarCoqueteisContrato(\'' + prodId + '\')" style="background:var(--blue);color:#fff">Puxar do contrato</button>' : '') +
+          (faltamMarcar ? '<button class="btn-sm" onclick="sepPuxarCoqueteisContrato(\'' + prodId + '\')" style="background:var(--blue-solid);color:#fff">Puxar do contrato</button>' : '') +
           (_coqContrato.faltando.length ? '<span style="color:var(--red,#c0392b);width:100%">Sem ficha com esse nome (marque à mão): ' + _coqContrato.faltando.join(', ') + '</span>' : '') +
         '</div>';
       })() : '') +

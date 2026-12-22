@@ -393,7 +393,7 @@ function degAbrirForm(id) {
     '<div style="display:flex;gap:8px;margin-top:14px">' +
       (d ? '<button class="btn" onclick="degExcluir(\'' + d.id + '\')" style="background:var(--bg3);color:var(--red)">Excluir</button>' : '') +
       '<button class="btn" onclick="closeM(\'mdegustacao\')" style="background:var(--bg3);margin-left:auto">Cancelar</button>' +
-      '<button class="btn" onclick="degSalvar()" style="background:var(--blue);color:#fff">' + (d ? 'Salvar' : 'Agendar') + '</button>' +
+      '<button class="btn" onclick="degSalvar()" style="background:var(--blue-solid);color:#fff">' + (d ? 'Salvar' : 'Agendar') + '</button>' +
     '</div>';
   _degRenderSelecionado();
   _degRenderBusca();

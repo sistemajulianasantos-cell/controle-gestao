@@ -82,7 +82,7 @@ function finPrevisaoAbrir() {
     campo('Atrasados', 'finprev-atr', [['sim', 'Mostrar à parte'], ['nao', 'Não mostrar']], cfg.atrasados === false ? 'nao' : 'sim') +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">' +
       '<button class="btn" onclick="closeM(\'mfinprev\')" style="background:var(--bg3)">Cancelar</button>' +
-      '<button class="btn" onclick="finPrevisaoGerar()" style="background:var(--blue);color:#fff">Gerar</button>' +
+      '<button class="btn" onclick="finPrevisaoGerar()" style="background:var(--blue-solid);color:#fff">Gerar</button>' +
     '</div>';
   openM('mfinprev');
 }

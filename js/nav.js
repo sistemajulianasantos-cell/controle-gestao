@@ -6,8 +6,8 @@ var pageInfo={
   contagens:['Contagens Semanais','Histórico e comparativo de contagens'],
   precos:['Preços','Custo e revenda por produto'],
   entrada:['Entrada de produtos','Registrar compras e reposições do período'],
-  festas:['Fechamentos','Contratos concluídos e acerto pós-evento'],
-  relatorio:['Relatório de conciliação','Esperado vs. contado — identifica diferenças'],
+  festas:['Fechamento de festas','Contratos concluídos e acerto pós-evento'],
+  relatorio:['Conciliação de estoque','Esperado vs. contado — identifica diferenças'],
   contratos:['Contratos','Gerar contrato a partir da proposta PDF'],
   analise:  ['Análise','Indicadores e distribuição de eventos'],
   produtos:['Produtos','Cadastro de produtos, embalagens e aliases'],
@@ -25,7 +25,7 @@ var pageInfo={
   agenda:['Agenda Operacional','Visão geral dos eventos por período'],
   financeiro:['Financeiro','Parcelas e status de pagamentos'],
   conciliacao:['Conciliação Bancária','Extrato do banco ligado às parcelas do Contas a Receber'],
-  fechamentos:['Fechamentos','Acerto pós-evento — cobranças além do contrato'],
+  fechamentos:['Acerto pós-evento','Cobranças além do contrato'],
   'fechamento-mensal':['Fechamento Mensal','Receitas, despesas e resultado do mês, em regime de competência'],
   despesas:['Análise Financeira','Receita, despesas e KPIs financeiros'],
   equipe:['Equipe','Cadastro e escala de colaboradores'],
@@ -97,6 +97,8 @@ function go(page){
   const navItem=document.querySelector(`.nav-item[data-page="${page}"]`);
   const modulo=navItem&&navItem.getAttribute('data-modulo');
   if(modulo && typeof ACESSO!=='undefined' && perfilAtual && !(ACESSO[perfilAtual]||[]).includes(modulo)) return;
+  // Telas só do Master (data-master="1" no menu) — ver ehMaster em auth.js
+  if(navItem && navItem.getAttribute('data-master')==='1' && typeof ehMaster==='function' && !ehMaster()) return;
   const alertEl=document.getElementById('alertbox');
   if(alertEl){ if(_alertHideTimer){clearTimeout(_alertHideTimer);_alertHideTimer=null;} alertEl.style.display='none'; }
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));

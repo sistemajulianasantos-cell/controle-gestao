@@ -1536,7 +1536,7 @@ function _finListaDetalhada(parcelas, hoje) {
     if (a && !a.jaOk) {
       avisoJuntar = faixa(`O cliente pagou em ${a.pix.length} PIX: ` + a.pix.map(p => `<b>${fd(p.e.data)} ${fR(p.valor)}</b>`).join(' · ') +
         (a.falta > 0.009 ? ` · falta ${fR(a.falta)}` : a.falta < -0.009 ? ` · ${fR(-a.falta)} a mais` : ' · contrato quitado') + '.',
-        btn('Organizar pelo extrato', `finOrganizarPeloExtrato('${cOrg.id}')`, 'background:var(--blue);color:#fff'));
+        btn('Organizar pelo extrato', `finOrganizarPeloExtrato('${cOrg.id}')`, 'background:var(--blue-solid);color:#fff'));
     }
   }
   // Histórico do cliente (pedido 12-08): PIX ligados a Pedido/Degustação na

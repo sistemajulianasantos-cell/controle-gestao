@@ -25,12 +25,14 @@ function rFechamento(){
     });
   }
 
+  // Faturamento e valor do estoque: só a senha Master (ehMaster em auth.js)
+  const _dashMaster = typeof ehMaster !== 'function' || ehMaster();
   document.getElementById('dash-cards').innerHTML=`
     <div class="card blue"><div class="card-label">Produtos em movimento</div><div class="card-value">${prodComMovimento.length}</div><div class="card-sub">de ${nomes.length} no inventário</div></div>
     <div class="card red"><div class="card-label">Produtos parados</div><div class="card-value">${prodParado.length}</div><div class="card-sub">sem nenhuma saída</div></div>
-    <div class="card green"><div class="card-label">Faturamento eventos</div><div class="card-value">R$ ${totalFat.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div><div class="card-sub">${allF.length} eventos</div></div>
+    ${_dashMaster?`<div class="card green"><div class="card-label">Faturamento eventos</div><div class="card-value">R$ ${totalFat.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div><div class="card-sub">${allF.length} eventos</div></div>`:''}
     <div class="card amber"><div class="card-label">Custo de quebras</div><div class="card-value">R$ ${totalQbrVal.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div></div>
-    ${valorEstoque>0?`<div class="card purple"><div class="card-label">💰 Valor em estoque</div><div class="card-value">R$ ${valorEstoque.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div><div class="card-sub">${valorRevenda>0?'Revenda: R$ '+valorRevenda.toLocaleString('pt-BR',{minimumFractionDigits:0}):''}</div></div>`:''}
+    ${_dashMaster&&valorEstoque>0?`<div class="card purple"><div class="card-label">Valor em estoque</div><div class="card-value">R$ ${valorEstoque.toLocaleString('pt-BR',{minimumFractionDigits:0})}</div><div class="card-sub">${valorRevenda>0?'Revenda: R$ '+valorRevenda.toLocaleString('pt-BR',{minimumFractionDigits:0}):''}</div></div>`:''}
   `;
 
   // Top 10

@@ -437,7 +437,7 @@ function _rcBuildTabela() {
 <style>
 .rc-tab{padding:6px 14px;border:1px solid var(--border);border-radius:20px;background:var(--bg3);color:var(--text2);font-size:12px;font-weight:500;cursor:pointer;transition:.15s}
 .rc-tab:hover{border-color:var(--blue);color:var(--blue)}
-.rc-tab.active{background:var(--blue);border-color:var(--blue);color:#fff}
+.rc-tab.active{background:var(--blue-solid);border-color:var(--blue);color:#fff}
 #rc-cmp-tbody tr{border-bottom:1px solid var(--border)}
 #rc-cmp-tbody tr:hover td{background:rgba(0,0,0,.03)}
 </style>`;
@@ -705,7 +705,7 @@ function _rcQuemToggle(qual) { _rcQuemAberto = _rcQuemAberto === qual ? '' : qua
 function _rcNumQuem(dados, valor, qual) {
   const ativo = _rcQuemAberto === qual;
   return `<strong onclick="_rcQuemToggle('${qual}')" title="${ativo ? 'Voltar a mostrar todas as festas' : 'Mostrar na lista abaixo a festa com essa quantidade'}"
-    style="font-size:18px;cursor:pointer;text-decoration:underline dotted;padding:0 6px;border-radius:4px;${ativo ? 'color:#fff;background:var(--blue)' : 'color:var(--text)'}">${valor}</strong>`;
+    style="font-size:18px;cursor:pointer;text-decoration:underline dotted;padding:0 6px;border-radius:4px;${ativo ? 'color:#fff;background:var(--blue-solid)' : 'color:var(--text)'}">${valor}</strong>`;
 }
 
 function _rcSugOrcCardHTML(dados) {
@@ -978,7 +978,7 @@ function _rcHistResultadosHTML() {
       ${total} evento${total!==1?'s':''}${activeFilters ? ' · ' + activeFilters : ''}
     </div>
     ${_rcHistSelecionados.size ? `
-      <button class="btn" style="background:var(--red);border-color:var(--red);color:#fff;font-size:11px;padding:5px 12px" onclick="_rcHistExcluirSelecionados()">Excluir selecionados (${_rcHistSelecionados.size})</button>
+      <button class="btn" style="background:var(--red-solid);border-color:var(--red);color:#fff;font-size:11px;padding:5px 12px" onclick="_rcHistExcluirSelecionados()">Excluir selecionados (${_rcHistSelecionados.size})</button>
       <button class="btn" style="font-size:11px;padding:5px 12px" onclick="_rcHistLimparSelecao()">Limpar seleção</button>
     ` : ''}
   </div>
@@ -1466,7 +1466,7 @@ function _rcBuildImport() {
   <textarea id="rc-tsv-input" placeholder="Cole aqui o conteúdo da planilha (Tab-separado)..."
     style="width:100%;height:220px;padding:12px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px;font-family:var(--mono);resize:vertical;box-sizing:border-box"></textarea>
   <div style="display:flex;gap:10px;margin-top:12px;align-items:center;flex-wrap:wrap">
-    <button class="btn" style="background:var(--blue);border-color:var(--blue);color:#fff;padding:9px 20px" onclick="_rcProcessarImport()">Processar e salvar</button>
+    <button class="btn" style="background:var(--blue-solid);border-color:var(--blue);color:#fff;padding:9px 20px" onclick="_rcProcessarImport()">Processar e salvar</button>
     <button class="btn" onclick="document.getElementById('rc-tsv-input').value=''">Limpar campo</button>
     <span id="rc-import-status" style="font-size:12px;color:var(--text3)"></span>
   </div>

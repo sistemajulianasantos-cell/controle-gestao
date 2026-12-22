@@ -76,7 +76,7 @@ function orcContratoBotaoHTML(orc, pararClique) {
     return '<button class="btn-sm" onclick="' + stop + 'orcBaixarContrato(\'' + orc.id + '\')" title="Contrato já gerado para este orçamento — clique para baixar o .docx de novo" style="background:var(--bg3);color:var(--green);border:1px solid var(--green)">Contrato gerado</button>' +
       '<button class="btn-sm" onclick="' + stop + 'orcAbrirAtualizarContrato(\'' + orc.id + '\')" title="Mudar valor ou dados do contrato e gerar o Word de novo" style="background:var(--bg3);color:var(--blue);border:1px solid var(--blue)">Atualizar contrato</button>';
   }
-  return '<button class="btn-sm" onclick="' + stop + 'orcAbrirGerarContrato(\'' + orc.id + '\')" title="Gerar o contrato deste orçamento" style="background:var(--blue);color:#fff">Gerar contrato</button>';
+  return '<button class="btn-sm" onclick="' + stop + 'orcAbrirGerarContrato(\'' + orc.id + '\')" title="Gerar o contrato deste orçamento" style="background:var(--blue-solid);color:#fff">Gerar contrato</button>';
 }
 
 function _orcContratoModalEl() {
@@ -460,7 +460,7 @@ function _orcContratoRender(orc, cfgPlano) {
     '<div data-aviso-gerar="1" style="font-size:11px;color:var(--text3);margin-top:10px">Ao gerar: o contrato entra em Contratos, o evento na Agenda, o sinal (20%) e o restante (80%) como pendentes no Financeiro, e a ficha em Produção.</div>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">' +
       '<button class="btn" onclick="closeM(\'morc-contrato\')" style="background:var(--bg3)">Cancelar</button>' +
-      '<button class="btn" id="btn-morc-gerar" onclick="orcConfirmarGerarContrato()" style="background:var(--blue);color:#fff">Gerar contrato (.docx)</button>' +
+      '<button class="btn" id="btn-morc-gerar" onclick="orcConfirmarGerarContrato()" style="background:var(--blue-solid);color:#fff">Gerar contrato (.docx)</button>' +
     '</div>';
   _orcContratoBebidasMudou();
   _orcContratoHoraFim();

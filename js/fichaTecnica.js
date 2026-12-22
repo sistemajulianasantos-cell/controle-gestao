@@ -265,7 +265,7 @@ function rFichasFotos() {
       '<div id="ficha-extras-' + f.id + '" style="display:flex;gap:6px;flex-wrap:wrap">' + extras.map(function(k) { return _fichaFotoExtraHTML(f.id, k); }).join('') + '</div>' +
       '<label class="btn-sm" style="background:var(--bg2);cursor:pointer;white-space:nowrap" title="Trocar a foto principal">Trocar principal' +
         '<input type="file" accept="image/*" onchange="fichaSelecionarFoto(this,\'' + f.id + '\')" style="display:none"></label>' +
-      '<label class="btn-sm" style="background:var(--blue);color:#fff;cursor:pointer;white-space:nowrap" title="Adicionar uma ou mais fotos deste coquetel">Adicionar fotos' +
+      '<label class="btn-sm" style="background:var(--blue-solid);color:#fff;cursor:pointer;white-space:nowrap" title="Adicionar uma ou mais fotos deste coquetel">Adicionar fotos' +
         '<input type="file" accept="image/*" multiple onchange="fichaAdicionarFotos(this,\'' + f.id + '\')" style="display:none"></label>' +
     '</div>';
   }).join('') + '</div>') : '<div style="font-size:12px;color:var(--text3)">Nenhuma ficha cadastrada. Cadastre os coquetéis na aba Fichas.</div>';

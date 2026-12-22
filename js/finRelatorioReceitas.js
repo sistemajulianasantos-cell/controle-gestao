@@ -47,7 +47,7 @@ function finRelatorioAbrir() {
     campo('Fechamento', 'finrel-fch', [['sim', 'Incluir'], ['nao', 'Não incluir']], fch ? 'sim' : 'nao') +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">' +
       '<button class="btn" onclick="closeM(\'mfinrel\')" style="background:var(--bg3)">Cancelar</button>' +
-      '<button class="btn" onclick="finRelatorioGerar()" style="background:var(--blue);color:#fff">Gerar e imprimir</button>' +
+      '<button class="btn" onclick="finRelatorioGerar()" style="background:var(--blue-solid);color:#fff">Gerar e imprimir</button>' +
     '</div>';
   openM('mfinrel');
 }

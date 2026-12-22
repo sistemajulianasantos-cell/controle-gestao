@@ -16,7 +16,7 @@ function rSeguranca() {
 function _segEntry(hash) {
   const e = (D.senhas || {})[hash];
   if (!e) return null;
-  return typeof e === 'string' ? { p: e, n: '' } : { p: e.p, n: e.n || '', mfa: e.mfa || '', t: e.t || '', trocar: !!e.trocar };
+  return typeof e === 'string' ? { p: e, n: '' } : { p: e.p, n: e.n || '', mfa: e.mfa || '', t: e.t || '', trocar: !!e.trocar, m: !!e.m };
 }
 
 // Grava sem campos vazios (mfa/n só quando existem)
@@ -26,6 +26,7 @@ function _segGravarEntry(hash, e) {
   if (e.mfa) obj.mfa = e.mfa;
   if (e.t)   obj.t   = e.t;
   if (e.trocar) obj.trocar = true;
+  if (e.m) obj.m = true;
   D.senhas[hash] = obj;
 }
 
@@ -42,6 +43,8 @@ function _segRender() {
   const campo  = 'padding:6px 8px;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-size:13px';
   const euNome = (typeof nomeUsuarioDaSenha === 'function') ? nomeUsuarioDaSenha(senhaHashAtual) : '';
 
+  // Só o Master marca/desmarca Master (enquanto ninguém é Master, qualquer admin pode)
+  const podeMaster = typeof ehMaster === 'function' && ehMaster();
   const linhas = Object.keys(senhas).map(hash => {
     const e = _segEntry(hash);
     const souEu = typeof senhaHashAtual !== 'undefined' && hash === senhaHashAtual;
@@ -52,6 +55,10 @@ function _segRender() {
     const btnMfa = e.mfa
       ? `<button class="btn btn-sm" onclick="_segRemoverMFA('${hash}')">Desativar MFA</button>`
       : `<button class="btn btn-sm" onclick="_segIniciarSetupMFA('${hash}')">Ativar MFA</button>`;
+    const masterTag = e.m ? ' <span style="background:var(--blue-bg);color:var(--blue);padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600" title="Vê o sistema inteiro">Master</span>' : '';
+    const btnMaster = podeMaster
+      ? `<button class="btn btn-sm" onclick="_segSetMaster('${hash}',${e.m ? 'false' : 'true'})">${e.m ? 'Tirar Master' : 'Tornar Master'}</button>`
+      : '';
     return `<tr${souEu ? ' style="background:var(--bg3)"' : ''}>
       <td style="padding:8px 12px">
         <input type="text" value="${_segEsc(e.n)}" placeholder="Nome de quem usa esta senha" maxlength="60"
@@ -63,11 +70,12 @@ function _segRender() {
           ${Object.entries(_SEG_ROTULOS).map(([k, v]) => `<option value="${k}"${e.p === k ? ' selected' : ''}>${v}</option>`).join('')}
         </select>
       </td>
-      <td style="padding:8px 12px">${mfaTag}${trocaTag}</td>
+      <td style="padding:8px 12px">${mfaTag}${trocaTag}${masterTag}</td>
       <td style="padding:8px 12px">
         <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
           <button class="btn btn-sm" onclick="_segAbrirTrocaSenha('${hash}')">Trocar senha</button>
           ${btnMfa}
+          ${btnMaster}
           <button class="btn btn-sm" style="color:var(--red);border-color:#B91C1C40" onclick="_segExcluirSenha('${hash}')">Excluir</button>
         </div>
       </td>
@@ -86,7 +94,7 @@ function _segRender() {
     <!-- Tabela de usuários/senhas -->
     <div class="card" style="margin-bottom:20px">
       <div style="font-size:14px;font-weight:600;margin-bottom:4px">Usuários cadastrados</div>
-      <div style="font-size:12px;color:var(--text3);margin-bottom:14px">O login é só pela senha — cada senha é de uma pessoa. Dê um nome a cada uma para saber de quem é.</div>
+      <div style="font-size:12px;color:var(--text3);margin-bottom:14px">O login é só pela senha — cada senha é de uma pessoa. Dê um nome a cada uma para saber de quem é. A senha marcada como <strong>Master</strong> vê o sistema inteiro; as outras veem só as telas do dia a dia.${typeof _temMaster === 'function' && !_temMaster() ? ' <span style="color:var(--amber)">Nenhuma senha é Master ainda: todos veem tudo. Marque a sua.</span>' : ''}</div>
       ${Object.keys(senhas).length === 0
         ? `<p style="color:var(--text3);font-size:13px">Nenhuma senha cadastrada.</p>`
         : `<table class="tbl" style="width:100%">
@@ -419,6 +427,30 @@ async function _segConfirmarTrocaSenha() {
   await window.svFirebase('senhas');
   closeM('seg-troca-modal');
   alert2('Senha trocada' + (e.n ? ' — ' + e.n : ''), 'success');
+  _segRender();
+}
+
+// ── Master ─────────────────────────────────────────────────────────────────
+async function _segSetMaster(hash, valor) {
+  if (typeof ehMaster === 'function' && !ehMaster()) return;
+  const e = _segEntry(hash);
+  if (!e) return;
+  const eu = hash === senhaHashAtual;
+  if (!valor && eu) {
+    const outro = Object.keys(D.senhas || {}).some(h => h !== hash && _segEntry(h).m);
+    if (outro && typeof sisDialogo === 'function') {
+      sisDialogo('Tirar Master da sua senha? Você deixa de ver as telas que são só do Master.', () => _segGravarMaster(hash, e, false));
+      return;
+    }
+  }
+  _segGravarMaster(hash, e, valor);
+}
+async function _segGravarMaster(hash, e, valor) {
+  e.m = !!valor;
+  _segGravarEntry(hash, e);
+  await window.svFirebase('senhas');
+  alert2(valor ? 'Marcada como Master' + (e.n ? ' — ' + e.n : '') : 'Master retirado' + (e.n ? ' — ' + e.n : ''), 'success');
+  if (typeof aplicarPerfil === 'function') aplicarPerfil(perfilAtual);
   _segRender();
 }
 

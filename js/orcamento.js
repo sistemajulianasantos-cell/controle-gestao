@@ -42,7 +42,7 @@ function rOrcLista() {
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
       <span style="font-size:16px;font-weight:600;color:var(--text)">Orçamentos de Eventos</span>
       <button class="btn-sm" onclick="_orcConfigAberta=!_orcConfigAberta;rOrcLista()"
-        style="margin-left:auto;background:${_orcConfigAberta ? 'var(--blue);color:#fff' : 'var(--bg3)'}">Configurações</button>
+        style="margin-left:auto;background:${_orcConfigAberta ? 'var(--blue-solid);color:#fff' : 'var(--bg3)'}">Configurações</button>
       <button class="btn btn-primary btn-sm" onclick="solAbrirFormNovoOrcamento()">+ Novo orçamento</button>
     </div>
 
@@ -1233,7 +1233,7 @@ function rOrcCardapio(orc) {
         </div>
         <div style="margin-top:10px;display:flex;gap:8px">
           <button onclick="orcAplicarCardapio('${orc.id}')"
-            style="background:var(--blue);border:none;color:white;border-radius:var(--radius);font-size:12px;padding:8px 20px;cursor:pointer;font-weight:600">⚡ Aplicar ao orçamento</button>
+            style="background:var(--blue-solid);border:none;color:white;border-radius:var(--radius);font-size:12px;padding:8px 20px;cursor:pointer;font-weight:600">⚡ Aplicar ao orçamento</button>
           <button onclick="orcLimparCardapio()"
             style="background:var(--bg3);border:1px solid var(--border);color:var(--text2);border-radius:var(--radius);font-size:12px;padding:8px 12px;cursor:pointer">✕ Cancelar</button>
         </div>
@@ -1245,10 +1245,10 @@ function rOrcCardapio(orc) {
   const insumosHtml = `
     <div style="background:var(--bg2);border:1px solid var(--border);border-left:3px solid #C2410C;border-radius:var(--radius)">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);gap:10px">
-        <span style="font-size:12px;font-weight:700;color:#C2410C">🍾 Insumos / Bebidas</span>
+        <span style="font-size:12px;font-weight:700;color:var(--blue)">Insumos / Bebidas</span>
         <div style="display:flex;align-items:center;gap:10px">
 
-          <span style="font-size:13px;font-weight:700;font-family:var(--mono);color:#C2410C">${fR(custoInsumos)}</span>
+          <span style="font-size:13px;font-weight:700;font-family:var(--mono);color:var(--blue)">${fR(custoInsumos)}</span>
         </div>
       </div>
       ${insumos.length ? `
@@ -1278,7 +1278,7 @@ function rOrcCardapio(orc) {
                     onchange="calcUpdateInsumo('${ins.id}','custoGarrafa',this.value)"
                     style="width:80px;text-align:right;font-size:12px;padding:3px 5px;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:4px;font-family:var(--mono)">
                 </div>
-                <div style="text-align:right;font-family:var(--mono);font-weight:700;color:#C2410C">${fR(ins.total||0)}</div>
+                <div style="text-align:right;font-family:var(--mono);font-weight:700;color:var(--blue)">${fR(ins.total||0)}</div>
                 <div style="text-align:center">
                   <span onclick="calcRemoveInsumo('${ins.id}')" style="cursor:pointer;color:var(--red);font-size:15px;line-height:1" title="Remover">×</span>
                 </div>
@@ -1970,7 +1970,7 @@ function rOrcServicos(orc) {
               style="width:100%;font-size:11px;padding:5px 7px;background:var(--bg4);border:1px solid var(--border2);color:var(--text);border-radius:var(--radius);font-family:var(--mono)">
           </div>
           <button onclick="addServico('${orc.id}')"
-            style="background:var(--purple);border:none;color:white;border-radius:var(--radius);font-size:11px;padding:6px 14px;cursor:pointer;white-space:nowrap;font-weight:600">+ Adicionar</button>
+            style="background:var(--purple-solid);border:none;color:white;border-radius:var(--radius);font-size:11px;padding:6px 14px;cursor:pointer;white-space:nowrap;font-weight:600">+ Adicionar</button>
         </div>
       </div>
     </div>`;

@@ -81,7 +81,7 @@ function rCardapioProducao() {
       '<textarea id="pcard-coqueteis" class="inp" rows="8" style="width:100%;box-sizing:border-box;resize:vertical">' + _pcardEsc(p.cardapio || '') + '</textarea>' +
       '<div style="font-size:10px;color:var(--text3);margin-top:2px">Vem do campo Cardápio da Produção. Sem descrição entre parênteses, usa a descrição da Ficha do coquetel. O que mudar aqui vale só para este cardápio.</div>' +
       '<div style="display:flex;justify-content:flex-end;margin-top:12px">' +
-        '<button class="btn" onclick="gerarCardapioProducao()" style="background:var(--blue);color:#fff"' + (tpl ? '' : ' disabled title="Importe o modelo primeiro"') + '>Gerar cardápio (.docx)</button>' +
+        '<button class="btn" onclick="gerarCardapioProducao()" style="background:var(--blue-solid);color:#fff"' + (tpl ? '' : ' disabled title="Importe o modelo primeiro"') + '>Gerar cardápio (.docx)</button>' +
       '</div>' +
     '</div>';
 }

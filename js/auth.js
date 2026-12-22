@@ -234,12 +234,32 @@ function _concluirLogin(perfil, hash) {
   }
 }
 
+// ── Master (2026-12-22) ───────────────────────────────────────────────────────
+// A senha marcada como Master (campo m:true em D.senhas, marcado na Segurança)
+// vê o sistema inteiro. Qualquer outra senha vê a versão enxuta: os itens do
+// menu com data-master="1" somem e go() não abre essas telas.
+// Enquanto nenhuma senha estiver marcada, todo mundo vê como antes.
+// Não é trava de segurança do banco (admin continua gravando tudo) — é para
+// tirar do caminho de quem não precisa as telas de configuração e de números
+// da empresa.
+function _temMaster() {
+  return Object.values(D.senhas || {}).some(e => e && typeof e === 'object' && e.m);
+}
+function ehMaster() {
+  if (!_temMaster()) return true;
+  const e = senhaHashAtual ? (D.senhas || {})[senhaHashAtual] : null;
+  return !!(e && typeof e === 'object' && e.m);
+}
+
 // ── Perfil e menus ────────────────────────────────────────────────────────────
 function aplicarPerfil(p) {
   const ac = ACESSO[p] || [];
+  const master = ehMaster();
   document.querySelectorAll('[data-modulo]').forEach(el => {
     const m = el.getAttribute('data-modulo');
-    el.style.display = (m === 'estoque' ? ac.includes('estoque') : ac.includes(m)) ? '' : 'none';
+    const pode = (m === 'estoque' ? ac.includes('estoque') : ac.includes(m))
+      && (master || el.getAttribute('data-master') !== '1');
+    el.style.display = pode ? '' : 'none';
   });
   document.querySelectorAll('.nav-group').forEach(g => {
     const vis = [...g.querySelectorAll('.nav-item')].some(i => i.style.display !== 'none');
@@ -375,6 +395,7 @@ async function confirmarTrocaObrigatoria() {
   const entrada = { p: base.p };
   if (base.n) entrada.n = base.n;
   if (base.mfa) entrada.mfa = base.mfa;
+  if (base.m) entrada.m = true;
   entrada.t = new Date().toISOString();
 
   btn.disabled = true;

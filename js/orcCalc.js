@@ -1285,7 +1285,7 @@ function rOrcCalc() {
           return `
             <div style="margin-bottom:8px">
               <div style="display:flex;justify-content:space-between;margin-bottom:3px">
-                <span style="font-size:10px;color:#C2410C">Insumos / Bebidas</span>
+                <span style="font-size:10px;color:var(--blue)">Insumos / Bebidas</span>
                 <span style="font-size:10px;font-family:var(--mono);color:var(--text3)">${fR(custoInsumos)} · ${pct}%</span>
               </div>
               <div style="height:4px;background:var(--bg3);border-radius:2px">

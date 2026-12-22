@@ -836,7 +836,7 @@ function _ocoCatConteudoHtml(cat, ctx, k, busca) {
     return '<div style="display:flex;align-items:center;gap:10px;font-size:11px;padding:8px 12px;background:var(--bg3);border:1px dashed var(--border2);border-radius:var(--radius)">' +
       '<span style="flex:1;color:var(--text);font-weight:500">' + esc(i.nome) + '</span>' +
       '<span style="color:var(--text3)">sem quantidade definida</span>' +
-      '<button class="btn-sm" style="background:var(--blue);color:#fff" data-nome="' + esc(i.nome) + '" data-cat="' + esc(cat) + '" onclick="ocoCriarRegraItem(this.dataset.nome,this.dataset.cat)">Definir quantidade</button>' +
+      '<button class="btn-sm" style="background:var(--blue-solid);color:#fff" data-nome="' + esc(i.nome) + '" data-cat="' + esc(cat) + '" onclick="ocoCriarRegraItem(this.dataset.nome,this.dataset.cat)">Definir quantidade</button>' +
     '</div>';
   }).join('') + '</div>' + rodape;
 }
@@ -1081,7 +1081,7 @@ function _ocoRenderCatalogo(cont) {
               '<div id="oco-vinc-dd-' + idx + '" style="display:none;position:absolute;top:28px;left:0;width:360px;max-height:240px;overflow-y:auto;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius);z-index:500;box-shadow:0 6px 24px rgba(0,0,0,.55)"></div>' +
             '</div>' +
             '<span style="font-size:10px;color:var(--text3)">ou</span>' +
-            '<button class="btn-sm" style="background:var(--green);color:#fff" onclick="ocoCriarInsumoDoCatalogo(' + idx + ')">Criar produto novo</button>' +
+            '<button class="btn-sm" style="background:var(--green-solid);color:#fff" onclick="ocoCriarInsumoDoCatalogo(' + idx + ')">Criar produto novo</button>' +
           '</div>';
         }
         return '<div style="background:var(--bg3);border:1px solid ' + (it._temAviso ? 'var(--amber-dim,var(--amber))' : 'var(--border)') + ';border-radius:var(--radius);padding:6px 12px;font-size:11px">' +
@@ -1271,7 +1271,7 @@ function _ocoRenderDetalhe(cont, tipos) {
       '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Sobrou de um coquetel que foi desmarcado, ou de antes de existir a associação por coquetel: ' +
         orfaos.map(function(r) { return '"' + r.item + '"'; }).join(', ') +
       '</div>' +
-      '<button class="btn-sm" style="background:var(--amber);color:#fff;font-weight:700" onclick="ocoLimparOrfaos()">Remover todos</button>' +
+      '<button class="btn-sm" style="background:var(--amber-solid);color:#fff;font-weight:700" onclick="ocoLimparOrfaos()">Remover todos</button>' +
     '</div>';
   }
 

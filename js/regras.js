@@ -1571,7 +1571,7 @@ function _htmlReajustesAno() {
       anos.map(blocoAno).join('') +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
         '<input id="reaj-novo-ano" type="number" min="2000" max="2100" step="1" placeholder="Ex.: 2028" style="width:100px;font-size:12px;padding:5px 8px;border-radius:4px;border:1px solid var(--border2);background:var(--bg);color:var(--text)">' +
-        '<button class="btn-sm" onclick="reajAdicionarAno()" style="background:var(--green);color:#fff">+ Adicionar ano</button>' +
+        '<button class="btn-sm" onclick="reajAdicionarAno()" style="background:var(--green-solid);color:#fff">+ Adicionar ano</button>' +
       '</div>' +
     '</div></div>';
 }
@@ -1689,7 +1689,7 @@ function rPrecosOrcamento() {
         'style="width:200px;font-size:12px;padding:4px 6px;border-radius:4px;border:1px solid var(--border2);background:var(--bg);color:var(--text)">' +
       '<select id="pl-extra-tipo" style="font-size:12px;padding:4px 6px;border-radius:4px;border:1px solid var(--border2);background:var(--bg);color:var(--text)">' +
         '<option value="colaborador">Por colaborador</option><option value="evento">Por evento</option></select>' +
-      '<button class="btn-sm" style="background:var(--green);color:#fff" onclick="adicionarItemLocalOrc()">+ Incluir</button>' +
+      '<button class="btn-sm" style="background:var(--green-solid);color:#fff" onclick="adicionarItemLocalOrc()">+ Incluir</button>' +
       '<span style="font-size:10px;color:var(--text3)">Vira uma coluna nova aqui e uma linha automática em Logística no orçamento.</span>' +
     '</div>' +
     '</div></div>';
@@ -1787,7 +1787,7 @@ function rPrecosOrcamento() {
     return '<div class="sec" style="margin-bottom:14px' + (pausado ? ';border-style:dashed' : '') + '">' +
       '<div class="sec-head">' + _ordArrows(fator.id) + tituloEditavel +
         (pausado ? '<span style="background:var(--bg3);color:var(--text3);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;margin-left:8px;white-space:nowrap">PAUSADO</span>' : '') +
-        '<button class="btn-sm" style="margin-left:8px;white-space:nowrap;background:' + (pausado ? 'var(--green)' : 'var(--bg3)') + ';color:' + (pausado ? '#fff' : 'var(--text)') + '" onclick="pausarOrcFator(\'' + fator.id + '\',' + !pausado + ')" ' +
+        '<button class="btn-sm" style="margin-left:8px;white-space:nowrap;background:' + (pausado ? 'var(--green-solid)' : 'var(--bg3)') + ';color:' + (pausado ? '#fff' : 'var(--text)') + '" onclick="pausarOrcFator(\'' + fator.id + '\',' + !pausado + ')" ' +
           'title="' + (pausado ? 'Voltar a cobrar este item nos orçamentos' : 'Parar de cobrar este item nos orçamentos por enquanto (os valores continuam guardados)') + '">' + (pausado ? 'Reativar' : 'Pausar') + '</button>' +
         (!fator.builtin ? '<button class="btn-sm btn-red" style="margin-left:8px" onclick="excluirOrcFator(\'' + fator.id + '\')" title="Excluir categoria">🗑️</button>' : '') +
       '</div>' +
@@ -1840,7 +1840,7 @@ function _htmlAdicionaisOrcamento() {
   var btnPausa = function(grupo) {
     var pausado = !a[grupo].ativo;
     return (pausado ? '<span style="background:var(--bg3);color:var(--text3);font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap">PAUSADO</span>' : '') +
-      '<button class="btn-sm" style="white-space:nowrap;background:' + (pausado ? 'var(--green)' : 'var(--bg3)') + ';color:' + (pausado ? '#fff' : 'var(--text)') + '" onclick="atualizarAdicionalOrc(\'' + grupo + '\',\'ativo\',' + pausado + ')" ' +
+      '<button class="btn-sm" style="white-space:nowrap;background:' + (pausado ? 'var(--green-solid)' : 'var(--bg3)') + ';color:' + (pausado ? '#fff' : 'var(--text)') + '" onclick="atualizarAdicionalOrc(\'' + grupo + '\',\'ativo\',' + pausado + ')" ' +
       'title="' + (pausado ? 'Voltar a incluir nos orçamentos novos' : 'Orçamentos novos passam a vir sem este item (dá pra ligar dentro do orçamento)') + '">' + (pausado ? 'Reativar' : 'Pausar') + '</button>';
   };
   var linha = function(titulo, corpo, grupo) {

@@ -129,7 +129,7 @@ function rFechamentoProducao() {
       '<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin-left:auto;cursor:pointer">' +
         '<input type="checkbox" style="width:auto;margin:0" ' + (_pfechPreencher ? 'checked' : '') + ' onchange="_pfechPreencher=this.checked;rFechamentoProducao()"> Preencher quantidade inicial</label>' +
       '<button class="btn" onclick="rFechamentoProducao()" style="background:var(--bg3)" title="Desfaz o que foi editado na tela">Refazer</button>' +
-      '<button class="btn" onclick="imprimirFechamentoProducao()" style="background:var(--blue);color:#fff">Imprimir</button>' +
+      '<button class="btn" onclick="imprimirFechamentoProducao()" style="background:var(--blue-solid);color:#fff">Imprimir</button>' +
     '</div>' + aviso +
     '<style>' + _PFECH_CSS + '</style>' +
     '<div id="pfech-folhas">' + _pfechPaginasHTML(p, dados.grupos, true) + '</div>';

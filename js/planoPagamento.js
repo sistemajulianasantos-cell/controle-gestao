@@ -308,7 +308,7 @@ function planoAbrir(contratoId, cfgSugerido) {
             ') — ela não é mais devida.</div>' +
           '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">' +
             '<button class="btn" onclick="closeM(\'mplano\')" style="background:var(--bg3)">Cancelar</button>' +
-            '<button class="btn" onclick="planoRemoverPendentesSobra()" style="background:var(--blue);color:#fff">Remover parcela(s) pendente(s)</button>' +
+            '<button class="btn" onclick="planoRemoverPendentesSobra()" style="background:var(--blue-solid);color:#fff">Remover parcela(s) pendente(s)</button>' +
           '</div>'
         : '')
     : '<div style="font-size:12px;color:var(--text2);margin-bottom:8px">' + (pagas.length ? 'Já pago: ' + fR(jaPago) + '. O novo plano divide o que falta: <b>' + fR(aRefazer) + '</b> (as parcelas pagas não mudam).' : 'O plano divide o valor do contrato: <b>' + fR(aRefazer) + '</b>.') + '</div>' +
@@ -317,7 +317,7 @@ function planoAbrir(contratoId, cfgSugerido) {
       }) +
       '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">' +
         '<button class="btn" onclick="closeM(\'mplano\')" style="background:var(--bg3)">Cancelar</button>' +
-        '<button class="btn" onclick="planoSalvarContrato()" style="background:var(--blue);color:#fff">Salvar plano</button>' +
+        '<button class="btn" onclick="planoSalvarContrato()" style="background:var(--blue-solid);color:#fff">Salvar plano</button>' +
       '</div>');
   if (!bloqueio && aRefazer > 0.01) planoPreview('mplano');
   openM('mplano');

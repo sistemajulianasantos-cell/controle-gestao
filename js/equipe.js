@@ -1391,7 +1391,7 @@ function eqToggleCargo(cb) {
   if (lbl) {
     lbl.style.borderColor   = cb.checked ? 'var(--blue)' : '';
     lbl.style.background    = cb.checked ? 'var(--blue-bg)' : '';
-    lbl.style.color         = cb.checked ? '#9A4A20' : '';
+    lbl.style.color         = cb.checked ? 'var(--amber)' : '';
   }
 }
 
@@ -1704,7 +1704,7 @@ function rEquipeRegras() {
             <th style="${thStyle}"></th>
             ${CARGOS_PAGAMENTO.map(()=>`
               <th style="${thStyle}border-left:1px solid var(--border2);color:var(--green)">Novato</th>
-              <th style="${thStyle}color:#9A4A20">Antigo</th>`).join('')}
+              <th style="${thStyle}color:var(--amber)">Antigo</th>`).join('')}
           </tr>
         </thead>
         <tbody>
@@ -1731,7 +1731,7 @@ function rEquipeRegras() {
 
   const _thHE = txt => `<th style="${thStyle}text-align:left;min-width:220px">${txt}</th>`;
   const _thNv = txt => `<th style="${thStyle}text-align:center;color:var(--green);min-width:110px">${txt}</th>`;
-  const _thAt = txt => `<th style="${thStyle}text-align:center;color:#9A4A20;min-width:110px">${txt}</th>`;
+  const _thAt = txt => `<th style="${thStyle}text-align:center;color:var(--amber);min-width:110px">${txt}</th>`;
 
   const tabelaHE = `
     <table style="border-collapse:collapse;font-size:12px;width:100%">
@@ -1834,7 +1834,7 @@ function rEquipeRegras() {
       <div style="padding:12px 14px">
         <div style="font-size:11px;color:var(--text3);margin-bottom:10px">
           Somente leitura — para alterar, use o <b>Cadastro → Cargos</b>. <span style="color:var(--green)">■</span> Novato &nbsp;&nbsp;
-          <span style="color:#9A4A20">■</span> Antigo / Experiente
+          <span style="color:var(--amber)">■</span> Antigo / Experiente
         </div>
         ${tabelaBase}
       </div>
@@ -2121,7 +2121,7 @@ function rEquipePagamentos() {
       ${[['pendente','⏳ Pendentes'],['pago','✅ Pagos'],['todos','Todos']].map(([k,l])=>`
         <button onclick="_pgFiltro='${k}';rEquipePagamentos()"
           style="padding:5px 12px;border-radius:var(--radius);border:1px solid var(--border2);font-size:12px;cursor:pointer;
-                 background:${_pgFiltro===k?'var(--blue)':'var(--bg3)'};color:${_pgFiltro===k?'#fff':'var(--text)'}">${l}</button>
+                 background:${_pgFiltro===k?'var(--blue-solid)':'var(--bg3)'};color:${_pgFiltro===k?'#fff':'var(--text)'}">${l}</button>
       `).join('')}
     </div>
 

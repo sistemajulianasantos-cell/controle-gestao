@@ -4,7 +4,7 @@
 :root{
   --bg:#F0EDE8;--bg2:#FFFFFF;--bg3:#F9F5F0;--bg4:#EFE8DF;
   --border:#E5E7EB;--border2:#D1D5DB;
-  --text:#111827;--text2:#4B5563;--text3:#6B7280;
+  --text:#111827;--text2:#4B5563;--text3:#5F6673;
   --blue:#C4622D;--blue-dim:#F0C9B0;--blue-bg:#FBEEE6;
   --green:#15803D;--green-dim:#BBF7D0;--green-bg:#F0FDF4;
   --red:#B91C1C;--red-dim:#FECACA;--red-bg:#FEF2F2;
@@ -12,6 +12,10 @@
   --purple:#6D28D9;--purple-dim:#DDD6FE;--purple-bg:#F5F3FF;
   --teal:#0F766E;
   --verde-escuro:#2B3B2A;
+  /* Fundo de botão/etiqueta com TEXTO BRANCO (2026-12-22): no escuro as cores
+     normais (--green, --amber...) ficam claras para ler sobre fundo escuro e o
+     texto branco em cima delas sumia. Use --x-solid quando o texto for #fff. */
+  --blue-solid:#C4622D;--green-solid:#15803D;--red-solid:#B91C1C;--amber-solid:#B45309;--purple-solid:#6D28D9;
   --radius:8px;--radius-lg:12px;--radius-xl:16px;
   --font:'DM Sans',sans-serif;--mono:'DM Mono',monospace;
   color-scheme:light;
@@ -30,7 +34,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);height:100vh
 .nav-section{font-size:9px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.5);padding:12px 18px 5px}
 .nav-item{display:flex;align-items:center;gap:9px;padding:8px 18px;font-size:12px;color:rgba(255,255,255,.75);cursor:pointer;transition:all .15s;border-left:2px solid transparent}
 .nav-item:hover{color:#fff;background:rgba(255,255,255,.08)}
-.nav-item.active{color:#fff;border-left-color:#E8A47E;background:var(--blue)}
+.nav-item.active{color:#fff;border-left-color:#E8A47E;background:var(--blue-solid)}
 .nav-item svg{width:13px;height:13px;flex-shrink:0}
 .nav-footer{padding:14px 18px;border-top:1px solid rgba(255,255,255,.12);font-size:10px;color:rgba(255,255,255,.6)}
 .nav-group-header{display:flex;align-items:center;justify-content:space-between;padding:10px 18px 3px;font-size:9px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.6);cursor:pointer;user-select:none;transition:color .15s}
@@ -54,7 +58,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);height:100vh
 /* BUTTONS */
 .btn{padding:7px 14px;border-radius:var(--radius);font-size:11px;font-weight:500;cursor:pointer;border:1px solid var(--border2);background:var(--bg3);color:var(--text);transition:all .15s;font-family:var(--font)}
 .btn:hover{background:var(--bg4);border-color:var(--border2)}
-.btn-primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn-primary{background:var(--blue-solid);color:#fff;border-color:var(--blue-solid)}
 .btn-primary:hover{background:#A9521F}
 .btn-danger{background:var(--red-dim);color:var(--red);border-color:var(--red-dim)}
 .btn-success{background:var(--green-dim);color:var(--green);border-color:var(--green-dim)}
@@ -175,17 +179,17 @@ select option{background:#fff;color:var(--text)}
 .alert{box-shadow:0 4px 16px rgba(0,0,0,.15)}
 
 /* Linha de VIAGEM na agenda */
-.tr-viagem{background:#FFFBEB!important;}
+.tr-viagem{background:var(--amber-bg)!important;}
 
 /* Card "Eventos com Viagem" ativo */
-.card-viagem-ativo{background:#FFFBEB;border-color:#D97706!important;}
-.card-viagem-val{color:#B45309}
+.card-viagem-ativo{background:var(--amber-bg);border-color:var(--amber)!important;}
+.card-viagem-val{color:var(--amber)}
 
 /* ── MODO ESCURO (opcional, botão no topo) ─────────────────────────────── */
 body.dark-mode{
   --bg:#0F1117;--bg2:#181B24;--bg3:#1E2230;--bg4:#252A3A;
   --border:#2A2F42;--border2:#353C55;
-  --text:#E8EAF0;--text2:#A3A9BE;--text3:#6B7390;
+  --text:#E8EAF0;--text2:#B4BACC;--text3:#8E96AE;
   --blue:#E07A45;--blue-dim:#6B3A1E;--blue-bg:#2A1A10;
   --green:#3DDC84;--green-dim:#1A5C38;--green-bg:#0A2818;
   --red:#F7625A;--red-dim:#6B2420;--red-bg:#2D0F0D;
@@ -193,6 +197,7 @@ body.dark-mode{
   --purple:#A78BFA;--purple-dim:#3D2878;--purple-bg:#1A0F38;
   --teal:#2DD4BF;
   --verde-escuro:#1A2419;
+  --blue-solid:#B8562A;--green-solid:#1E7A45;--red-solid:#B33A33;--amber-solid:#A0661A;--purple-solid:#6646C8;
   color-scheme:dark;
 }
 body.dark-mode input,body.dark-mode select,body.dark-mode textarea{background:var(--bg3)}

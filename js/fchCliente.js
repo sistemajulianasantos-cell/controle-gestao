@@ -329,8 +329,8 @@ function _fcliRender(c, festa, festas, fch) {
     '</details>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">' +
       '<button class="btn" onclick="fcliImprimir()" style="background:var(--bg3)">Imprimir / PDF</button>' +
-      '<button class="btn" onclick="fcliGerarWord()" style="background:var(--green);color:#fff" title="' + (tpl ? 'Usa o modelo Word importado' : 'Word no papel timbrado da Romero') + '">Gerar Word</button>' +
-      '<button class="btn" onclick="fcliLancar()" style="background:var(--blue);color:#fff" title="Abre a janela de Fechamento já preenchida — você confere e salva">' + (fch ? 'Atualizar no Fechamento' : 'Lançar no Fechamento') + '</button>' +
+      '<button class="btn" onclick="fcliGerarWord()" style="background:var(--green-solid);color:#fff" title="' + (tpl ? 'Usa o modelo Word importado' : 'Word no papel timbrado da Romero') + '">Gerar Word</button>' +
+      '<button class="btn" onclick="fcliLancar()" style="background:var(--blue-solid);color:#fff" title="Abre a janela de Fechamento já preenchida — você confere e salva">' + (fch ? 'Atualizar no Fechamento' : 'Lançar no Fechamento') + '</button>' +
     '</div>';
   corpo._festa = festa; corpo._festas = festas;
   _fcliRenderLinhas();

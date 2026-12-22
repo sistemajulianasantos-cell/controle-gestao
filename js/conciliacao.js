@@ -52,7 +52,7 @@ function sisDialogo(texto, onOk, opts) {
     (opts.campo !== undefined ? '<input id="msis-dialogo-campo" class="inp" type="text" value="' + _concEsc(opts.valor || '') + '" placeholder="' + _concEsc(opts.campo) + '" style="width:100%;box-sizing:border-box;margin-top:10px">' : '') +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">' +
       '<button class="btn" onclick="closeM(\'msis-dialogo\')" style="background:var(--bg3)">Cancelar</button>' +
-      '<button class="btn" onclick="window._sisDialogoOk()" style="background:var(--blue);color:#fff">' + _concEsc(opts.ok || 'Confirmar') + '</button>' +
+      '<button class="btn" onclick="window._sisDialogoOk()" style="background:var(--blue-solid);color:#fff">' + _concEsc(opts.ok || 'Confirmar') + '</button>' +
     '</div>';
   openM('msis-dialogo');
   var campo = document.getElementById('msis-dialogo-campo');
@@ -658,7 +658,7 @@ function _concEscolherMenor(e, f, restante, concluir) {
     '<div style="font-size:13px;color:var(--text);margin-bottom:6px"><b>' + fR(e.valor) + '</b> de ' + _concEsc(e.razao || e.lancamento) + ' (' + fd(e.data) + ')</div>' +
     '<div style="font-size:12px;color:var(--text2);margin-bottom:12px">' + _concEsc(_concTextoParcela(f)) + ' — falta ' + fR(restante) + '. O PIX é ' + fR(restante - e.valor) + ' menor.</div>' +
     '<div style="display:grid;gap:8px">' +
-      '<button class="btn" onclick="window._concConcluirMenor(\'parcial\')" style="background:var(--blue);color:#fff;text-align:left">Pagamento parcial<br><span style="font-size:11px;font-weight:400">O cliente vai pagar o resto em outro(s) PIX. A parcela fica pendente e é quitada quando a soma completar.</span></button>' +
+      '<button class="btn" onclick="window._concConcluirMenor(\'parcial\')" style="background:var(--blue-solid);color:#fff;text-align:left">Pagamento parcial<br><span style="font-size:11px;font-weight:400">O cliente vai pagar o resto em outro(s) PIX. A parcela fica pendente e é quitada quando a soma completar.</span></button>' +
       '<button class="btn" onclick="window._concConcluirMenor(\'total\')" style="background:var(--bg3);text-align:left">Valor final da parcela (desconto)<br><span style="font-size:11px;font-weight:400;color:var(--text3)">' +
         (admin ? 'Quita a parcela com esse valor — a diferença fica como desconto.' : 'Vai para aprovação do administrador antes de quitar.') + '</span></button>' +
       '<button class="btn" onclick="closeM(\'mconc-vincular\')" style="background:var(--bg3)">Cancelar</button>' +
@@ -1020,7 +1020,7 @@ function concAbrirDistribuir(entradaId, contratoId, idx) {
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">' +
       (abertas.length ? '<button class="btn" onclick="_concDistribAuto()" style="background:var(--bg3)">Preencher automático</button><button class="btn" onclick="_concDistribLimpar()" style="background:var(--bg3)">Limpar</button>' : '') +
       '<button class="btn" onclick="closeM(\'mconc-vincular\')" style="background:var(--bg3)">Cancelar</button>' +
-      '<button class="btn" onclick="concSalvarDistribuicao()" style="background:var(--blue);color:#fff">Salvar</button>' +
+      '<button class="btn" onclick="concSalvarDistribuicao()" style="background:var(--blue-solid);color:#fff">Salvar</button>' +
     '</div>';
   _concDistribAuto();
   openM('mconc-vincular');
@@ -1259,7 +1259,7 @@ function rConciliacao() {
         MESES.map(function(m, i) { var v = String(i + 1).padStart(2, '0'); return '<option value="' + v + '"' + (v === _concMes ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select>' +
       '<input type="text" value="' + _concEsc(_concBusca) + '" placeholder="Buscar nome, CPF, valor" onchange="_concBusca=this.value;rConciliacao()" style="' + sel + ';min-width:180px">' +
       (_concBusca.trim() ? '<span style="font-size:11px;color:var(--text3)">buscando em todos os anos, meses e situações</span>' : '') +
-      (altas.length ? '<button class="btn-sm" onclick="concConfirmarTodas()" style="margin-left:auto;background:var(--green);color:#fff">Confirmar sugestões com valor igual (' + altas.length + ')</button>' : '') +
+      (altas.length ? '<button class="btn-sm" onclick="concConfirmarTodas()" style="margin-left:auto;background:var(--green-solid);color:#fff">Confirmar sugestões com valor igual (' + altas.length + ')</button>' : '') +
     '</div>' +
 
     (lista.length ? '<div style="display:grid;gap:6px">' + lista.map(function(e) { return _concLinhaHTML(e, sug[e.id]); }).join('') + '</div>'
@@ -1308,9 +1308,9 @@ function _concLinhaHTML(e, s) {
           '<div style="font-size:10px;color:var(--text3)">' + diag.parcelas.map(_concEsc).join('<br>') + '</div>'
         : '<div style="font-size:11px;color:var(--amber)">Nenhum contrato encontrado — vincule à mão</div>') +
       '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:4px;flex-wrap:wrap">' +
-        (s ? '<button class="btn-sm" onclick="concConfirmarSugestao(\'' + e.id + '\')" style="background:var(--green);color:#fff">Confirmar</button>' : '') +
+        (s ? '<button class="btn-sm" onclick="concConfirmarSugestao(\'' + e.id + '\')" style="background:var(--green-solid);color:#fff">Confirmar</button>' : '') +
         '<button class="btn-sm" onclick="concAbrirVincular(\'' + e.id + '\')" style="background:var(--bg3)">' + (s ? 'Outra parcela' : 'Vincular') + '</button>' +
-        (contratoIdLinha ? '<button class="btn-sm" onclick="concAbrirDistribuir(\'' + e.id + '\',\'' + contratoIdLinha + '\',' + contratoIdxLinha + ')" style="background:var(--blue);color:#fff" title="Liga o PIX ao cliente e você decide como distribuir no que está em aberto">Vincular ao cliente</button>' : '') +
+        (contratoIdLinha ? '<button class="btn-sm" onclick="concAbrirDistribuir(\'' + e.id + '\',\'' + contratoIdLinha + '\',' + contratoIdxLinha + ')" style="background:var(--blue-solid);color:#fff" title="Liga o PIX ao cliente e você decide como distribuir no que está em aberto">Vincular ao cliente</button>' : '') +
         (contratoIdLinha && typeof planoAbrir === 'function' ? '<button class="btn-sm" onclick="concAjustarParcelas(\'' + e.id + '\',\'' + contratoIdLinha + '\')" style="background:var(--bg3)" title="Mudar o plano de pagamento deste contrato (nº de parcelas) a partir dos PIX dele — atualiza o contrato e o Contas a Receber">Ajustar parcelas</button>' : '') +
         (contratoIdLinha ? '<button class="btn-sm" onclick="concPixServico(\'' + e.id + '\',{contratoIdx:' + contratoIdxLinha + '})" style="background:var(--bg3)" title="O PIX é deste cliente, mas de degustação, pedido ou outro serviço — fora do contrato">Pedido / Degustação</button>' : '') +
         '<button class="btn-sm" onclick="concIgnorar(\'' + e.id + '\',true)" style="background:var(--bg3)">Ignorar</button>' +
