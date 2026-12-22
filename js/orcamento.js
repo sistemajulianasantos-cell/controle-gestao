@@ -779,6 +779,7 @@ function _orcCopiaClone(orig) {
   copia.dataEvento = '';
   copia.telefone = '';
   copia.criadoEm = new Date().toISOString();
+  delete copia.propostaGeradaEm; // clone ainda não teve proposta gerada
   copia.criadoPor = _orcUsuarioAtual();
   // A duração da festa vinha da Hora do cabeçalho — guarda na Calculadora
   // pra o valor não mudar com a Hora em branco.

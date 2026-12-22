@@ -197,7 +197,30 @@ function _solListaFiltrada() {
   return lista;
 }
 
-function _solStatusDe(s) { return String(s.status || 'PENDENTE').trim().toUpperCase(); }
+// Status que vale (12-22, regra dela): proposta gerada = orçamento enviado.
+// Solicitação ainda "PENDENTE" cujo orçamento já teve a proposta gerada
+// conta como ENVIADO. Orçamento criado até 22/12/2026 conta como já gerado
+// (ela confirmou que todas as propostas existentes foram geradas); dali pra
+// frente vale a marca orc.propostaGeradaEm, gravada em gerarPropostaOrc.
+var SOL_PROPOSTA_CORTE = '2026-12-23';
+function _solOrcDe(s) {
+  var orcs = D.orcamentos || [];
+  if (s.orcamentoId) { var o = orcs.find(function(x) { return x.id === s.orcamentoId; }); if (o) return o; }
+  var num = _solNumeroTexto(s.numero);
+  if (!num) return null;
+  return orcs.find(function(x) { return x.numeroProposta && _solNumeroTexto(x.numeroProposta) === num; }) || null;
+}
+function _solPropostaGerada(s) {
+  var o = _solOrcDe(s);
+  if (!o) return false;
+  if (o.propostaGeradaEm) return true;
+  var criado = o.criadoEm || (/^ORC(\d{13})/.test(o.id || '') ? new Date(Number(o.id.slice(3, 16))).toISOString() : '');
+  return !!criado && criado < SOL_PROPOSTA_CORTE;
+}
+function _solStatusDe(s) {
+  var st = String(s.status || 'PENDENTE').trim().toUpperCase();
+  return st === 'PENDENTE' && _solPropostaGerada(s) ? 'ENVIADO' : st;
+}
 
 function _solFiltroAtivo() {
   return !!(_solFiltro.busca || _solFiltro.status || _solFiltro.tipo || _solFiltro.solPor || _solFiltro.mes);
@@ -283,7 +306,8 @@ function _solBuildLista() {
   var linhas = !lista.length
     ? '<tr><td colspan="16" style="text-align:center;color:var(--text3);padding:24px">Nenhuma solicitação encontrada</td></tr>'
     : lista.map(function(s) {
-        var cor = _solCorStatus(s.status);
+        var stEf = _solStatusDe(s);
+        var cor = _solCorStatus(stEf);
         var contato = [s.telefoneFixo, s.celular, s.contatoCliente ? 'Cliente: ' + s.contatoCliente : ''].filter(Boolean).join(' · ') || '—';
         return '<tr style="border-bottom:1px solid var(--border)">' +
           '<td style="padding:8px 12px;text-align:center">' +
@@ -299,7 +323,7 @@ function _solBuildLista() {
           '<td style="padding:8px 12px;text-align:center">' + (s.pax || '—') + '</td>' +
           '<td style="padding:8px 12px;font-size:11px;max-width:160px" title="' + (s.servicosOrcados || '') + '">' + (s.servicosOrcados || '—') + '</td>' +
           '<td style="padding:8px 12px">' +
-            '<span style="background:' + cor.bg + ';color:' + cor.cor + ';font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap">' + (s.status || 'PENDENTE') + '</span>' +
+            '<span style="background:' + cor.bg + ';color:' + cor.cor + ';font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap"' + (stEf !== String(s.status || 'PENDENTE').trim().toUpperCase() ? ' title="Proposta já gerada no orçamento"' : '') + '>' + stEf + '</span>' +
           '</td>' +
           '<td style="padding:8px 12px;font-size:11px;color:var(--text3);white-space:nowrap">' + (_solHoraTexto(s.hora) || '—') + '</td>' +
           '<td style="padding:8px 12px;font-size:11px;color:var(--text3);max-width:180px" title="' + (s.observacao ? 'Obs.: ' + s.observacao : '') + '">' + (s.bebidas || '—') + '</td>' +
@@ -412,7 +436,7 @@ function _solBuildForm(id) {
         regioes.map(function(r) { return '<option value="' + r.key + '"' + (p && p.centroCusto === r.key ? ' selected' : '') + '>' + r.label + '</option>'; }).join('') +
       '</select></div>' +
       '<div><label class="lbl">Status</label><select class="inp" id="sol-status">' +
-        SOL_STATUS_PADRAO.map(function(st) { return '<option value="' + st + '"' + (s && (s.status || 'PENDENTE') === st ? ' selected' : '') + '>' + st + '</option>'; }).join('') +
+        SOL_STATUS_PADRAO.map(function(st) { return '<option value="' + st + '"' + (s && _solStatusDe(s) === st ? ' selected' : '') + '>' + st + '</option>'; }).join('') +
       '</select></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Serviços Orçados</label><input class="inp" id="sol-servicos" type="text" placeholder="Ex: Whiskeria opcional" value="' + (f ? f.servicosOrcados || '' : '') + '"></div>' +
       '<div><label class="lbl">Hora</label><input class="inp" id="sol-hora" type="text" placeholder="Ex: 06:00 07:00 (tempo de festa)" value="' + (f ? _solHoraTexto(f.hora) : '') + '"></div>' +

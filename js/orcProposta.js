@@ -832,6 +832,12 @@ function _propostaGerarDocx(orc) {
 function gerarPropostaOrc(orcId) {
   var orc = (D.orcamentos || []).find(function(o) { return o.id === orcId; });
   if (!orc) return;
+  // 12-22: proposta gerada = enviada. Marca o orçamento e passa a solicitação
+  // ligada de PENDENTE para ENVIADO (ver _solStatusDe).
+  orc.propostaGeradaEm = new Date().toISOString();
+  sv('orcamentos');
+  var _sol = typeof _orcSolVinculada === 'function' ? _orcSolVinculada(orc) : null;
+  if (_sol && String(_sol.status || 'PENDENTE').trim().toUpperCase() === 'PENDENTE') { _sol.status = 'ENVIADO'; sv('solicitacoesOrcamento'); }
   // 12-14: guarda a ordem dos coquetéis que o cliente recebeu na proposta —
   // sem ela gravada, a ordem era deduzida e o contrato podia sair diferente.
   if (!Array.isArray(orc.ordemCoqueteis) && typeof _orcCoqueteisOrdem === 'function') {

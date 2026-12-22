@@ -101,8 +101,10 @@ function _dashSolMes(s) {
   const c = s.criadoEm || '';
   return /^\d{4}-\d{2}/.test(c) ? { ano: +c.slice(0, 4), mes: +c.slice(5, 7) - 1 } : null;
 }
+// Status efetivo (proposta gerada = enviado), mesmo da tela Solicitações
+function _dashSolStatus(s) { return typeof _solStatusDe === 'function' ? _solStatusDe(s) : String(s.status || 'PENDENTE').trim().toUpperCase(); }
 function _dashFunil(ano, ateMes) {
-  const st = s => String(s.status || 'PENDENTE').trim().toUpperCase();
+  const st = _dashSolStatus;
   const r = { total: 0, orcadas: 0, aprovadas: 0, recusadas: 0 };
   (D.solicitacoesOrcamento || []).forEach(s => {
     const m = _dashSolMes(s);
@@ -188,7 +190,7 @@ function _dashCobrancas(hoje) {
 }
 function _dashComercial(hoje) {
   const sols = D.solicitacoesOrcamento || [];
-  const st = s => String(s.status || 'PENDENTE').trim().toUpperCase();
+  const st = _dashSolStatus;
   const futuro = s => s.dataEvento && s.dataEvento >= hoje; // sem data ou já passou não pede ação
   const pend = sols.filter(s => st(s) === 'PENDENTE' && futuro(s));
   const env = sols.filter(s => st(s) === 'ENVIADO' && futuro(s));
