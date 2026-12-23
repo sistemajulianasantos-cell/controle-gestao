@@ -696,22 +696,46 @@ function _despCatOpcoes(sel) {
   sel.dataset.ok = '1';
 }
 
+// Trocar a categoria numa linha oferece aplicar o mesmo às outras despesas do
+// MESMO fornecedor (12-23). Antes comparava só a descrição: despesa com
+// descrição vazia batia com todas as outras vazias (271 de uma vez).
+// Sem fornecedor, cai na descrição; sem os dois, muda só esta linha.
+function _despChaveTxt(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
 function editarCategoriaDespesa(id, descricao, novaCategoria) {
-  const idx = (D.despesas||[]).findIndex(d => d.id === id);
+  const lista = D.despesas || [];
+  const idx = lista.findIndex(d => d.id === id);
   if (idx < 0) return;
-  D.despesas[idx].categoria = novaCategoria;
-  const descLower = (descricao||'').trim().toLowerCase();
-  const iguais = (D.despesas||[]).filter((d,i) =>
-    i !== idx && (d.descricao||'').trim().toLowerCase() === descLower && d.categoria !== novaCategoria
-  );
-  if (iguais.length > 0 && confirm(`Aplicar "${novaCategoria}" para todas as ${iguais.length+1} despesas com descrição "${descricao}"?`)) {
-    iguais.forEach(d => { d.categoria = novaCategoria; });
-    // Atualiza também o fornecedor cadastrado, se existir
-    const forn = (D.fornecedores||[]).find(f => f.nome.trim().toLowerCase() === descLower);
-    if (forn) { forn.categoria = novaCategoria; sv('fornecedores'); }
-  }
+  const desp = lista[idx];
+  desp.categoria = novaCategoria;
   sv('despesas');
   rDespesasLista();
+
+  const forn = _despChaveTxt(desp.fornecedor);
+  const desc = _despChaveTxt(desp.descricao);
+  let porForn = !!forn, nome = '';
+  let iguais = [];
+  if (forn) {
+    nome = desp.fornecedor.trim();
+    iguais = lista.filter((d, i) => i !== idx && _despChaveTxt(d.fornecedor) === forn && d.categoria !== novaCategoria);
+  } else if (desc) {
+    nome = (desp.descricao || '').trim();
+    iguais = lista.filter((d, i) => i !== idx && !_despChaveTxt(d.fornecedor) && _despChaveTxt(d.descricao) === desc && d.categoria !== novaCategoria);
+  }
+  if (!iguais.length) return;
+  const txt = porForn
+    ? 'Há mais ' + iguais.length + ' despesa(s) do fornecedor "' + nome + '" em outra categoria.\nMudar todas para "' + novaCategoria + '"?\n\nSe cancelar, só esta despesa muda.'
+    : 'Há mais ' + iguais.length + ' despesa(s) sem fornecedor com a descrição "' + nome + '" em outra categoria.\nMudar todas para "' + novaCategoria + '"?\n\nSe cancelar, só esta despesa muda.';
+  sisDialogo(txt, () => {
+    iguais.forEach(d => { d.categoria = novaCategoria; });
+    // Atualiza também o fornecedor cadastrado, se existir
+    if (porForn) {
+      const f = (D.fornecedores || []).find(x => _despChaveTxt(x.nome) === forn);
+      if (f) { f.categoria = novaCategoria; sv('fornecedores'); }
+    }
+    sv('despesas');
+    rDespesasLista();
+    if (typeof alert2 === 'function') alert2((iguais.length + 1) + ' despesas agora em "' + novaCategoria + '".');
+  }, { ok: 'Mudar todas (' + (iguais.length + 1) + ')' });
 }
 
 var _salvandoDespesa = false;
