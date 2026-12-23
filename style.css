@@ -456,17 +456,27 @@ body.dark-mode{
   #desp-topo,#desp-fixo,#desp-tab-wrap thead th{position:static}
   #desp-tab-wrap{overflow-x:auto!important}
 }
-/* Despesas: a tabela cabe na caixa (12-23) — sem rolagem lateral, que não
-   combina com o cabeçalho fixo. Larguras fixas; fornecedor fica com o resto. */
-#desp-tab-wrap table{table-layout:fixed}
-#desp-tab-wrap th,#desp-tab-wrap td{padding-left:6px!important;padding-right:6px!important}
-#desp-tab-wrap td{overflow-wrap:break-word}
-#desp-tab-wrap th:nth-child(1){width:30px}
-#desp-tab-wrap th:nth-child(2){width:100px}
-#desp-tab-wrap th:nth-child(3){width:82px}
-#desp-tab-wrap th:nth-child(4){width:100px}
-#desp-tab-wrap th:nth-child(5){width:74px}
-#desp-tab-wrap th:nth-child(7){width:112px}
-#desp-tab-wrap th:nth-child(8){width:128px}
+/* Despesas: largura da tabela (12-23). Tela larga = como era (Data e
+   Vencimento separados, botões numa linha). Caixa estreita (< 1100px) = cabe
+   sem rolar para o lado: Vencimento embaixo da Data, larguras fixas, botões
+   quebram linha. Decide pela largura da caixa (container query). */
+#desp-tab-wrap{container:desptab / inline-size}
+.desp-so-estreito{display:none}
+#desp-tab-wrap .desp-acoes{flex-wrap:nowrap!important}
+@container desptab (max-width:1099px){
+  .desp-so-estreito{display:block}
+  .desp-so-largo,#desp-tab-wrap .desp-col-venc{display:none}
+  #desp-tab-wrap .desp-acoes{flex-wrap:wrap!important}
+  #desp-tab-wrap table{table-layout:fixed}
+  #desp-tab-wrap th,#desp-tab-wrap td{padding-left:6px!important;padding-right:6px!important}
+  #desp-tab-wrap td{overflow-wrap:break-word}
+  #desp-tab-wrap th:nth-child(1){width:30px}
+  #desp-tab-wrap th:nth-child(2){width:100px}
+  #desp-tab-wrap th:nth-child(4){width:82px}
+  #desp-tab-wrap th:nth-child(5){width:100px}
+  #desp-tab-wrap th:nth-child(6){width:74px}
+  #desp-tab-wrap th:nth-child(8){width:112px}
+  #desp-tab-wrap th:nth-child(9){width:128px}
+  #desp-tab-wrap td select{max-width:100%!important;width:100%}
+}
 @media (max-width:900px),(max-height:620px){#desp-tab-wrap table{min-width:760px}}
-#desp-tab-wrap td select{max-width:100%!important;width:100%}

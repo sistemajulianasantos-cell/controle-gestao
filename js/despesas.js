@@ -637,7 +637,7 @@ function rDespesasLista() {
 
   tbody.innerHTML = '';
   if (!lista.length) {
-    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text2);padding:24px">Nenhuma despesa encontrada para este período.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:var(--text2);padding:24px">Nenhuma despesa encontrada para este período.</td></tr>';
     return;
   }
 
@@ -668,14 +668,15 @@ function rDespesasLista() {
         <input type="checkbox" class="desp-chk" data-id="${d.id}" onchange="despToggleSel('${d.id}',this.checked)"
           style="width:15px;height:15px;cursor:pointer;accent-color:var(--blue)">
       </td>
-      <td style="padding:8px 10px;white-space:nowrap">${fd(d.data)||'—'}${d.dataVencimento ? '<div style="font-size:11px;margin-top:2px" title="Vencimento">venc. ' + vencCell + '</div>' : ''}</td>
+      <td style="padding:8px 10px;white-space:nowrap">${fd(d.data)||'—'}${d.dataVencimento ? '<div class="desp-so-estreito" style="font-size:11px;margin-top:2px" title="Vencimento">venc. ' + vencCell + '</div>' : ''}</td>
+      <td class="desp-col-venc" style="padding:8px 10px;white-space:nowrap">${vencCell}</td>
       <td style="padding:8px 10px">${_statusTag(status)}</td>
       ${catCell}
       <td style="padding:8px 10px">${_formaTag(forma)}</td>
       <td style="padding:8px 10px">${d.fornecedor||desc||'—'}${d.fornecedor&&desc?`<div style="font-size:10px;color:var(--text2);margin-top:2px">${desc}</div>`:''}${pagCell}</td>
       <td style="padding:8px 10px;color:var(--red);font-weight:600;white-space:nowrap">${fR(d.valor||0)}</td>
       <td style="padding:8px 10px;white-space:nowrap">
-        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+        <div class="desp-acoes" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
           ${status !== 'pago' ? `<button class="btn-sm" onclick="marcarDespesaPaga('${d.id}')" style="background:var(--green-bg);border:1px solid #15803D40;color:var(--green);font-size:11px;padding:2px 7px" title="Marcar como pago">✓ Pagar</button>` : ''}
           <button class="btn-sm" onclick="clonarDespesa('${d.id}')" style="background:var(--bg3);border:1px solid var(--border2);font-size:11px;padding:2px 7px" title="Clonar: cria uma nova despesa a partir desta, sem alterar a original">Clonar</button>
           <button class="btn-sm" onclick="abrirEditDespesa('${d.id}')" style="background:var(--bg3);border:1px solid var(--border2)" title="Editar">✏️</button>
