@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon-rc.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261223a">
+<link rel="stylesheet" href="style.css?v=20261223b">
 </head>
 <body>
 
@@ -1526,8 +1526,8 @@
     <div id="page-despesas" class="page">
       <input type="hidden" id="desp-sub-view" value="kpi">
 
-      <!-- Filtros + sub-navegação -->
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;justify-content:space-between">
+      <!-- Filtros + sub-navegação (fica fixo ao rolar — 12-23) -->
+      <div id="desp-topo" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding-bottom:16px;justify-content:space-between">
         <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
           <div>
             <label class="lbl">Mês</label>
@@ -1648,6 +1648,7 @@
       <!-- Lista de Despesas -->
       <div id="desp-view-lista" style="display:none">
         <div class="sec">
+          <div id="desp-fixo">
           <div class="sec-head" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <span class="sec-title">📋 Despesas Lançadas</span>
             <input id="desp-busca" class="inp" type="search" placeholder="Buscar fornecedor, descrição, valor..."
@@ -1723,7 +1724,8 @@
             <button class="btn-sm btn-red" onclick="excluirDespesasSelecionadas()" style="font-size:12px;padding:3px 10px">✕ Excluir selecionadas</button>
             <button class="btn-sm" onclick="despSelAll(false)" style="background:var(--bg2);border:1px solid var(--border2);font-size:12px;padding:3px 10px">Limpar seleção</button>
           </div>
-          <div style="overflow-x:auto">
+          </div>
+          <div id="desp-tab-wrap" style="overflow-x:auto">
             <table style="width:100%;border-collapse:collapse;font-size:13px">
               <thead>
                 <tr style="color:var(--text2);border-bottom:1px solid var(--border)">
@@ -2416,7 +2418,7 @@
 <script src="js/finRelatorioReceitas.js?v=20261222a"></script>
 <script src="js/finPrevisao.js?v=20261222a"></script>
 <script src="js/fechamento.js?v=20261012e"></script>
-<script src="js/despesas.js?v=20261207t"></script>
+<script src="js/despesas.js?v=20261223a"></script>
 <script src="js/despRecorrentes.js?v=20261125a"></script>
 <script src="js/producao2.js?v=20261217a"></script>
 <script src="js/prodFechamento.js?v=20261222a"></script>

@@ -1370,3 +1370,27 @@ function imprimirDespesas() {
   w.document.close();
   if (typeof timbrarJanela === 'function') timbrarJanela(w);
 }
+
+// Topo fixo ao rolar (12-23): Mês/Ano/abas + filtros da lista + cabeçalho da
+// tabela ficam presos no alto do .content. As alturas mudam quando os filtros
+// quebram linha ou a barra de seleção aparece, então são medidas ao vivo e
+// viram as variáveis --desp-t1/--desp-t2 usadas no style.css.
+(function _despTopoFixo(){
+  const pg = document.getElementById('page-despesas');
+  const topo = document.getElementById('desp-topo');
+  const fixo = document.getElementById('desp-fixo');
+  if (!pg || !topo || !fixo) return;
+  const medir = () => {
+    // O .content tem padding no alto: o topo sobe esse tanto pra não deixar
+    // uma faixa onde as linhas aparecem rolando por cima.
+    const ct = pg.closest('.content');
+    const pad = ct ? parseFloat(getComputedStyle(ct).paddingTop) || 0 : 0;
+    pg.style.setProperty('--desp-pad', pad + 'px');
+    const t1 = topo.offsetHeight - pad;
+    pg.style.setProperty('--desp-t1', t1 + 'px');
+    pg.style.setProperty('--desp-t2', (t1 + fixo.offsetHeight) + 'px');
+  };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(medir); ro.observe(topo); ro.observe(fixo); }
+  window.addEventListener('resize', medir);
+  medir();
+})();
