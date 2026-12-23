@@ -437,3 +437,11 @@ body.dark-mode{
 .dash-resumo b{color:var(--text)}
 @media (max-width:1250px){.dash-layout{grid-template-columns:1fr}.dash-lado{position:static}}
 @media (max-width:900px){.dash-g2{grid-template-columns:1fr}}
+
+/* Busca no menu (12-23) */
+.nav-busca{padding:12px 14px 4px}
+.nav-busca input{width:100%;box-sizing:border-box;padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;outline:none}
+.nav-busca input::placeholder{color:rgba(255,255,255,.55)}
+.nav-busca input:focus{border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.12)}
+.nav-busca-vazio{display:none;padding:10px 18px 0;font-size:12px;color:rgba(255,255,255,.6)}
+.sidebar .nav-busca-fora{display:none!important}

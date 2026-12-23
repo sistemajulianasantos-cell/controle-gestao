@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon-rc.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261222c">
+<link rel="stylesheet" href="style.css?v=20261223a">
 </head>
 <body>
 
@@ -112,6 +112,11 @@
     <div class="logo-title">Romero Coquetéis</div>
     <div class="logo-by">Controle e Gestão</div>
   </div>
+  <div class="nav-busca">
+    <input type="search" id="nav-busca" placeholder="Buscar tela..." autocomplete="off"
+      oninput="navBuscar(this.value)" onkeydown="navBuscaTecla(event)" aria-label="Buscar tela no menu">
+  </div>
+  <div class="nav-busca-vazio" id="nav-busca-vazio">Nenhuma tela encontrada</div>
   <nav class="nav">
     <!-- Menu reorganizado 2026-12-22: sem ícones, telas antigas fora do menu
          (Inventário Mar/Abr, Contagens, Cálculos do Orçamento —
@@ -2402,7 +2407,7 @@
 <script src="js/festas.js?v=20261214a"></script>
 <script src="js/relatorio.js?v=20260610z"></script>
 <script src="js/fornecedores.js?v=20261012e"></script>
-<script src="js/nav.js?v=20261222b"></script>
+<script src="js/nav.js?v=20261223a"></script>
 <script src="js/auth.js?v=20261222a"></script>
 <script src="js/contratos.js?v=20261215a"></script>
 <script src="js/agenda.js?v=20261012e"></script>

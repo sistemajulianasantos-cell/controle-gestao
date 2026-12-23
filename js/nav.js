@@ -113,6 +113,51 @@ function go(page){
   pageRenders[page]&&pageRenders[page]();
 }
 function toggleNavGroup(h){h.closest('.nav-group').classList.toggle('open');}
+// Busca no menu (12-23): filtra as telas pelo nome (sem acento), abre os
+// grupos com resultado e esconde o resto. Usa a classe nav-busca-fora, separada
+// do display:none que aplicarPerfil põe — tela sem permissão nunca aparece.
+// Enter abre a primeira tela achada; Esc limpa.
+function _navNorm(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
+let _navGruposAntes = null;
+function navBuscar(txt){
+  const q = _navNorm(txt);
+  const nav = document.querySelector('.sidebar .nav'); if (!nav) return;
+  const grupos = [...nav.querySelectorAll('.nav-group')];
+  if (q && !_navGruposAntes) _navGruposAntes = grupos.map(g => g.classList.contains('open'));
+  let achou = 0;
+  nav.querySelectorAll('.nav-item').forEach(el => {
+    const g = el.closest('.nav-group');
+    const nomeGrupo = g ? g.querySelector('.nav-group-header span').textContent : '';
+    const ok = !q || _navNorm(el.textContent + ' ' + nomeGrupo).includes(q);
+    el.classList.toggle('nav-busca-fora', !ok);
+    if (ok && el.style.display !== 'none') achou++;
+  });
+  grupos.forEach((g, i) => {
+    if (q) {
+      const tem = [...g.querySelectorAll('.nav-item')].some(el => !el.classList.contains('nav-busca-fora') && el.style.display !== 'none');
+      g.classList.toggle('nav-busca-fora', !tem);
+      g.classList.toggle('open', tem);
+    } else {
+      g.classList.remove('nav-busca-fora');
+      if (_navGruposAntes) g.classList.toggle('open', !!_navGruposAntes[i]);
+    }
+  });
+  if (!q) _navGruposAntes = null;
+  const vazio = document.getElementById('nav-busca-vazio');
+  if (vazio) vazio.style.display = (q && !achou) ? 'block' : 'none';
+}
+function navBuscaTecla(e){
+  const inp = e.target;
+  if (e.key === 'Escape') { inp.value = ''; navBuscar(''); inp.blur(); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const el = [...document.querySelectorAll('.sidebar .nav .nav-item')]
+    .find(i => !i.classList.contains('nav-busca-fora') && i.style.display !== 'none' && i.offsetParent !== null);
+  if (!el) return;
+  const pg = el.dataset.page;
+  inp.value = ''; navBuscar(''); inp.blur();
+  if (pg) go(pg); else el.click();
+}
 // Tema: claro (cores do Sistema Separação) é o padrão; escuro é opcional e
 // fica salvo neste navegador. Chave nova ('tema') pra não herdar a escolha
 // do tema antigo, quando o escuro era o padrão.
