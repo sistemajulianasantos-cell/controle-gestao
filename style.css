@@ -456,3 +456,17 @@ body.dark-mode{
   #desp-topo,#desp-fixo,#desp-tab-wrap thead th{position:static}
   #desp-tab-wrap{overflow-x:auto!important}
 }
+/* Despesas: a tabela cabe na caixa (12-23) — sem rolagem lateral, que não
+   combina com o cabeçalho fixo. Larguras fixas; fornecedor fica com o resto. */
+#desp-tab-wrap table{table-layout:fixed}
+#desp-tab-wrap th,#desp-tab-wrap td{padding-left:6px!important;padding-right:6px!important}
+#desp-tab-wrap td{overflow-wrap:break-word}
+#desp-tab-wrap th:nth-child(1){width:30px}
+#desp-tab-wrap th:nth-child(2){width:100px}
+#desp-tab-wrap th:nth-child(3){width:82px}
+#desp-tab-wrap th:nth-child(4){width:100px}
+#desp-tab-wrap th:nth-child(5){width:74px}
+#desp-tab-wrap th:nth-child(7){width:112px}
+#desp-tab-wrap th:nth-child(8){width:128px}
+@media (max-width:900px),(max-height:620px){#desp-tab-wrap table{min-width:760px}}
+#desp-tab-wrap td select{max-width:100%!important;width:100%}
