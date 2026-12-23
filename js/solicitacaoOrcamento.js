@@ -141,10 +141,10 @@ function _solMapTipoEvento(t) {
 
 function _solCorStatus(status) {
   var s = (status || '').toUpperCase();
-  if (s === 'PENDENTE') return { bg: '#B4530933', cor: '#B45309' };
-  if (s === 'ENVIADO') return { bg: '#C4622D33', cor: '#C4622D' };
-  if (s === 'APROVADO') return { bg: '#15803D33', cor: '#15803D' };
-  if (s === 'RECUSADO') return { bg: '#B91C1C33', cor: '#B91C1C' };
+  if (s === 'PENDENTE') return { bg: 'var(--amber-bg)', cor: 'var(--amber)' };
+  if (s === 'ENVIADO') return { bg: 'var(--blue-bg)', cor: 'var(--blue)' };
+  if (s === 'APROVADO') return { bg: 'var(--green-bg)', cor: 'var(--green)' };
+  if (s === 'RECUSADO') return { bg: 'var(--red-bg)', cor: 'var(--red)' };
   return { bg: 'var(--bg3)', cor: 'var(--text3)' };
 }
 
@@ -308,45 +308,61 @@ function _solBuildFiltros(totalFiltrado) {
     '</div>';
 }
 
+var _solAbertos = {};
+function _solToggleDetalhe(id) {
+  var box = document.getElementById('sol-tab-box'), top = box ? box.scrollTop : 0;
+  _solAbertos[id] = !_solAbertos[id];
+  rSolicitacao();
+  var b2 = document.getElementById('sol-tab-box'); if (b2) b2.scrollTop = top;
+}
+
 function _solBuildLista() {
   var lista = _solListaFiltrada();
   var qtdSel = Object.keys(_solSelecionados).length;
   var todosSelecionados = lista.length > 0 && lista.every(function(s) { return _solSelecionados[s.id]; });
 
   var linhas = !lista.length
-    ? '<tr><td colspan="16" style="text-align:center;color:var(--text3);padding:24px">Nenhuma solicitação encontrada</td></tr>'
+    ? '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:24px">Nenhuma solicitação encontrada</td></tr>'
     : lista.map(function(s) {
         var stEf = _solStatusDe(s);
         var cor = _solCorStatus(stEf);
         var contato = [s.telefoneFixo, s.celular, s.contatoCliente ? 'Cliente: ' + s.contatoCliente : ''].filter(Boolean).join(' · ') || '—';
-        return '<tr style="border-bottom:1px solid var(--border)">' +
-          '<td style="padding:8px 12px;text-align:center">' +
+        // 12-23: 16 colunas não cabiam na tela (rolava pro lado). Agora 7
+        // colunas com as informações empilhadas; o resto abre em "Detalhes".
+        var esc = function(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+        var sub = 'font-size:11px;color:var(--text3);margin-top:2px';
+        var aberto = !!_solAbertos[s.id];
+        var temDet = s.servicosOrcados || s.bebidas || s.modeloUtilizado || s.bonificacaoCerimonial || s.observacao;
+        var det = [['Serviços orçados', s.servicosOrcados], ['Bebidas', s.bebidas], ['Modelo utilizado', s.modeloUtilizado], ['Bonificação (bv)', s.bonificacaoCerimonial], ['Observação', s.observacao]]
+          .filter(function(x) { return x[1]; })
+          .map(function(x) { return '<div><span style="color:var(--text3)">' + x[0] + ':</span> ' + esc(x[1]) + '</div>'; }).join('');
+        return '<tr style="border-bottom:' + (aberto ? 'none' : '1px solid var(--border)') + '">' +
+          '<td style="padding:10px 8px;text-align:center;vertical-align:top">' +
             '<input type="checkbox" ' + (_solSelecionados[s.id] ? 'checked' : '') + ' onchange="_solToggleSelecao(\'' + s.id + '\',this.checked)"></td>' +
-          '<td style="padding:8px 12px;font-family:var(--mono);font-size:11px;white-space:nowrap">' + (_solNumeroTexto(s.numero) || '—') + '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;color:var(--text3)">' + (s.solicitadoPor || '—') + '</td>' +
-          '<td style="padding:8px 12px"><strong>' + (s.cliente || '—') + '</strong>' + (s.homenageados ? '<br><span style="font-size:11px;color:var(--text2)">' + s.homenageados + '</span>' : '') + '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;color:var(--text3)">' + contato + '</td>' +
-          '<td style="padding:8px 12px">' + (s.tipoEvento || '—') + '</td>' +
-          '<td style="padding:8px 12px">' + fd(s.dataEvento) + '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;color:var(--text3)">' + (s.localEvento || '—') +
-            (s.centroCusto ? '<br>' + _solLabelRegiao(s.centroCusto) : '') + '</td>' +
-          '<td style="padding:8px 12px;text-align:center">' + (s.pax || '—') + '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;max-width:160px" title="' + (s.servicosOrcados || '') + '">' + (s.servicosOrcados || '—') + '</td>' +
-          '<td style="padding:8px 12px">' +
+          '<td style="padding:10px 8px;vertical-align:top">' +
+            '<div style="font-family:var(--mono);font-size:11px;white-space:nowrap;color:var(--text)">' + (esc(_solNumeroTexto(s.numero)) || '—') + '</div>' +
+            '<div style="' + sub + '">' + esc(s.solicitadoPor || '') + '</div>' +
+            (_solHoraTexto(s.hora) ? '<div style="' + sub + '">' + esc(_solHoraTexto(s.hora)) + '</div>' : '') + '</td>' +
+          '<td style="padding:10px 8px;vertical-align:top"><div style="font-weight:600;color:var(--text)">' + esc(s.cliente || '—') + '</div>' +
+            (s.homenageados ? '<div style="font-size:11px;color:var(--text2)">' + esc(s.homenageados) + '</div>' : '') +
+            '<div style="' + sub + '">' + esc(contato) + '</div></td>' +
+          '<td style="padding:10px 8px;vertical-align:top"><div style="color:var(--text)"><strong>' + fd(s.dataEvento) + '</strong> · ' + esc(s.tipoEvento || '—') + '</div>' +
+            '<div style="' + sub + '">' + esc(s.localEvento || '') + (s.centroCusto ? (s.localEvento ? ' · ' : '') + _solLabelRegiao(s.centroCusto) : '') + '</div></td>' +
+          '<td style="padding:10px 8px;vertical-align:top;text-align:center;white-space:nowrap">' + (s.pax || '—') + '</td>' +
+          '<td style="padding:10px 8px;vertical-align:top">' +
             '<span style="background:' + cor.bg + ';color:' + cor.cor + ';font-size:10px;font-weight:700;padding:3px 8px;border-radius:10px;white-space:nowrap"' + (stEf !== String(s.status || 'PENDENTE').trim().toUpperCase() ? (stEf === 'APROVADO' ? ' title="Orçamento com contrato"' : ' title="Proposta já gerada no orçamento"') : '') + '>' + stEf + '</span>' +
           '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;color:var(--text3);white-space:nowrap">' + (_solHoraTexto(s.hora) || '—') + '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;color:var(--text3);max-width:180px" title="' + (s.observacao ? 'Obs.: ' + s.observacao : '') + '">' + (s.bebidas || '—') + '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;color:var(--text3)">' + (s.modeloUtilizado || '—') + '</td>' +
-          '<td style="padding:8px 12px;font-size:11px;color:var(--text3)">' + (s.bonificacaoCerimonial || '—') + '</td>' +
-          '<td style="padding:8px 12px;white-space:nowrap">' +
-            '<button class="btn-sm" style="background:var(--blue)" onclick="_solEditar(\'' + s.id + '\')" title="Editar">✏️</button> ' +
+          '<td style="padding:10px 8px;vertical-align:top">' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' +
+            (temDet ? '<button class="btn btn-sm" style="color:var(--text2)" onclick="_solToggleDetalhe(\'' + s.id + '\')">' + (aberto ? 'Fechar' : 'Detalhes') + '</button>' : '') +
+            '<button class="btn btn-sm" onclick="_solEditar(\'' + s.id + '\')">Editar</button>' +
             (_orcSolTemOrc(s)
-              ? '<button class="btn-sm" style="background:var(--green)" onclick="_solAbrirOrcamento(\'' + s.id + '\')" title="Abrir orçamento gerado">📋 Orçamento</button> '
-              : '<button class="btn-sm" style="background:var(--green)" onclick="_solGerarOrcamento(\'' + s.id + '\')" title="Gerar orçamento a partir desta solicitação">📋 Gerar Orçamento</button> ') +
-            '<button class="btn-sm btn-red" onclick="_solExcluir(\'' + s.id + '\')" title="Excluir">✕</button>' +
-          '</td>' +
-        '</tr>';
+              ? '<button class="btn btn-sm" style="background:var(--green-solid);border-color:var(--green-solid);color:#fff" onclick="_solAbrirOrcamento(\'' + s.id + '\')" title="Abrir orçamento gerado">Orçamento</button>'
+              : '<button class="btn btn-sm btn-primary" onclick="_solGerarOrcamento(\'' + s.id + '\')" title="Gerar orçamento a partir desta solicitação">Gerar orçamento</button>') +
+            '<button class="btn btn-sm" style="color:var(--red)" onclick="_solExcluir(\'' + s.id + '\')" title="Excluir">Excluir</button>' +
+            '</div></td>' +
+        '</tr>' +
+        (aberto ? '<tr style="border-bottom:1px solid var(--border)"><td></td><td colspan="6" style="padding:0 8px 12px;font-size:12px;color:var(--text2);line-height:1.6">' + det + '</td></tr>' : '');
       }).join('');
 
   var semPedido = _solOrcamentosSemPedido();
@@ -365,15 +381,15 @@ function _solBuildLista() {
         '<div style="font-size:12px;color:var(--text3);margin-top:2px">' + getSolicitacoesOrcamento().length + ' solicitação(ões) cadastrada(s)</div>' +
       '</div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-        '<button class="btn" style="background:var(--green)" onclick="_solEditar(null)">+ Nova Solicitação</button>' +
-        '<button class="btn" onclick="_solSetView(\'importar\')">📥 Importar</button>' +
+        '<button class="btn btn-primary" onclick="_solEditar(null)">+ Nova solicitação</button>' +
+        '<button class="btn" onclick="_solSetView(\'importar\')">Importar</button>' +
       '</div>' +
     '</div>' +
 
     (qtdSel > 0 ?
       '<div style="display:flex;align-items:center;gap:10px;background:#B91C1C1A;border:1px solid var(--red);border-radius:8px;padding:8px 14px;margin-bottom:12px;flex-wrap:wrap">' +
         '<span style="font-size:12px;color:var(--text)">' + qtdSel + ' selecionada(s)</span>' +
-        '<button class="btn-sm btn-red" onclick="_solExcluirSelecionados()">🗑️ Excluir selecionadas</button>' +
+        '<button class="btn-sm btn-red" onclick="_solExcluirSelecionados()">Excluir selecionadas</button>' +
         '<button class="btn-sm" style="background:var(--bg3)" onclick="_solLimparSelecao()">Cancelar seleção</button>' +
       '</div>' : '') +
 
@@ -381,25 +397,16 @@ function _solBuildLista() {
 
     // Tabela rola dentro da própria caixa (altura da tela) — assim título,
     // botões e busca ficam sempre visíveis, e o cabeçalho das colunas fica fixo.
-    '<div style="overflow:auto;max-height:calc(100vh - 285px);border:1px solid var(--border);border-radius:8px">' +
-    '<table style="width:100%;border-collapse:collapse;font-size:12px">' +
+    '<div id="sol-tab-box" style="overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 285px);border:1px solid var(--border);border-radius:12px">' +
+    '<table style="width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed">' +
       '<thead><tr style="border-bottom:2px solid var(--border2);color:var(--text3);text-transform:uppercase;font-size:10px">' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:center"><input type="checkbox" ' + (todosSelecionados ? 'checked' : '') + ' onchange="_solToggleSelecaoTodos(this.checked)" title="Selecionar todos"></th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Nº</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Solicitado por</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Cliente</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Contato</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Tipo de Evento</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Data</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Local</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:center">PAX</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Serviços Orçados</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Status</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Hora</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Bebidas</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Modelo Utilizado</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Bonificação (bv)</th>' +
-        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 12px;text-align:left">Ações</th>' +
+        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 8px;text-align:center;width:34px"><input type="checkbox" ' + (todosSelecionados ? 'checked' : '') + ' onchange="_solToggleSelecaoTodos(this.checked)" title="Selecionar todos"></th>' +
+        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 8px;text-align:left;width:92px">Nº</th>' +
+        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 8px;text-align:left">Cliente</th>' +
+        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 8px;text-align:left">Evento</th>' +
+        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 8px;text-align:center;width:56px">Conv.</th>' +
+        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 8px;text-align:left;width:96px">Status</th>' +
+        '<th style="position:sticky;top:0;z-index:1;background:var(--bg4);padding:8px 8px;text-align:right;width:210px"></th>' +
       '</tr></thead>' +
       '<tbody>' + linhas + '</tbody>' +
     '</table>' +
@@ -740,7 +747,9 @@ function _solExcluir(id) {
 
 function _solToggleSelecao(id, checked) {
   if (checked) _solSelecionados[id] = true; else delete _solSelecionados[id];
+  var box = document.getElementById('sol-tab-box'), top = box ? box.scrollTop : 0;
   rSolicitacao();
+  var b2 = document.getElementById('sol-tab-box'); if (b2) b2.scrollTop = top;
 }
 
 function _solToggleSelecaoTodos(checked) {
