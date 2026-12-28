@@ -829,6 +829,9 @@ function rFormFicha(fichaExistente) {
         '<datalist id="fc-metodo-lista">' + _metodos.map(function(m){ return '<option value="'+m+'">'; }).join('') + '</datalist></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Descrição (pra proposta / cardápio ao cliente)</label>' +
         '<textarea class="inp" id="fc-descricao" rows="2" style="width:100%;resize:vertical" placeholder="Ex: Vodka ou gin, ginger ale artesanal e espuma de gengibre">' + (f.descricao||'') + '</textarea></div>' +
+      '<div style="grid-column:1/-1"><label class="lbl">Descrição para o catálogo</label>' +
+        '<textarea class="inp" id="fc-descricao-catalogo" rows="2" style="width:100%;resize:vertical" placeholder="Texto que aparece ao tocar no coquetel no Catálogo do Sistema Separação">' + String(f.descricaoCatalogo||'').replace(/</g,'&lt;') + '</textarea>' +
+        '<div style="font-size:10px;color:var(--text3);margin-top:2px">Em branco, o Catálogo mostra a descrição da proposta.</div></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Modo de preparo (pra ficha técnica dos colaboradores)</label>' +
         '<textarea class="inp" id="fc-modo-preparo" rows="2" style="width:100%;resize:vertical" placeholder="Ex: Adicionar todos os ingredientes na coqueteleira com gelo e bater vigorosamente. Servir no copo baixo.">' + (f.modoPreparo||'') + '</textarea></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Finalização</label>' +
@@ -1036,6 +1039,7 @@ function salvarFicha(idExistente) {
   // não mais um id de D.copos.
   var copoNome = document.getElementById('fc-copo-id')?.value || '';
   var descricao = (document.getElementById('fc-descricao')?.value||'').trim();
+  var descricaoCatalogo = (document.getElementById('fc-descricao-catalogo')?.value||'').trim();
   var metodo = (document.getElementById('fc-metodo')?.value||'').trim().toUpperCase();
   var modoPreparo = (document.getElementById('fc-modo-preparo')?.value||'').trim();
   var finalizacao = (document.getElementById('fc-finalizacao')?.value||'').trim();
@@ -1081,13 +1085,15 @@ function salvarFicha(idExistente) {
   }
   if (!D.fichas) D.fichas = [];
   var idFicha = idExistente || _gerarId('FIC');
-  var ficha = {
+  // Parte da ficha antiga (12-28): campos que este formulário não mostra
+  // (fotosExtras e fotoEm das fotos, etc.) eram apagados ao salvar.
+  var ficha = Object.assign({}, _fichaAnt, {
     id: idFicha, nome: nome, variantes: variantes,
     copo: copoNome, copoId: '',
-    descricao: descricao, metodo: metodo, modoPreparo: modoPreparo, finalizacao: finalizacao,
+    descricao: descricao, descricaoCatalogo: descricaoCatalogo, metodo: metodo, modoPreparo: modoPreparo, finalizacao: finalizacao,
     itens: itens,
     criadoEm: _fichaAnt.criadoEm || new Date().toISOString(),
-  };
+  });
   if (idExistente) {
     var idx = D.fichas.findIndex(function(f){return f.id===idExistente;});
     if (idx>=0) D.fichas[idx] = ficha; else D.fichas.push(ficha);
