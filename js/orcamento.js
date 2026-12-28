@@ -1492,7 +1492,7 @@ function orcFiltrarFichaCardapio(busca) {
   const dd = document.getElementById('orc-ficha-dropdown');
   if (!dd) return;
   const b = (busca||'').toLowerCase().trim();
-  const lista = (D.fichas||[]).filter(f => !b || f.nome.toLowerCase().includes(b))
+  const lista = (D.fichas||[]).filter(f => !f.pausado && (!b || f.nome.toLowerCase().includes(b)))
     .sort((a,b2) => a.nome.localeCompare(b2.nome,'pt-BR'));
 
   dd.innerHTML = lista.length

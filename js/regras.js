@@ -696,7 +696,9 @@ function rFichas() {
         '<span class="sec-title">🍹 ' + f.nome + '</span>' +
         (f.variantes ? '<span style="color:var(--text3);font-size:11px">' + f.variantes + '</span>' : '') +
         (faltaMedida ? '<span style="color:var(--amber);font-size:10px" title="Nenhum ingrediente tem medida — edite a ficha e preencha as quantidades">sem medidas</span>' : '') +
+        (f.pausado ? '<span style="color:var(--red);border:1px solid var(--red);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600" title="Não aparece no Comercial nem no Catálogo">PAUSADO</span>' : '') +
         '<div style="margin-left:auto;display:flex;gap:6px">' +
+          '<button class="btn-sm" style="background:var(--bg3)" onclick="alternarPausaFicha(\'' + f.id + '\')" title="' + (f.pausado ? 'Volta a aparecer no Comercial e no Catálogo' : 'Esconde do Comercial e do Catálogo (coquetel feito só para um cliente)') + '">' + (f.pausado ? 'Reativar' : 'Pausar') + '</button>' +
           '<button class="btn-sm" style="background:var(--purple)" onclick="imprimirFichaTecnicaCoquetel(\'' + f.id + '\')">🖨️ Ficha Técnica</button>' +
           '<button class="btn-sm" style="background:var(--blue)" onclick="editarFicha(\'' + f.id + '\')">✏️ Editar</button>' +
           '<button class="btn-sm" style="background:var(--bg3)" onclick="clonarFicha(\'' + f.id + '\')" title="Cria uma nova ficha com os mesmos itens desta, pra você só ajustar o que for diferente">📋 Clonar</button>' +
@@ -836,6 +838,10 @@ function rFormFicha(fichaExistente) {
         '<textarea class="inp" id="fc-modo-preparo" rows="2" style="width:100%;resize:vertical" placeholder="Ex: Adicionar todos os ingredientes na coqueteleira com gelo e bater vigorosamente. Servir no copo baixo.">' + (f.modoPreparo||'') + '</textarea></div>' +
       '<div style="grid-column:1/-1"><label class="lbl">Finalização</label>' +
         '<textarea class="inp" id="fc-finalizacao" rows="1" style="width:100%;resize:vertical" placeholder="Ex: Finalizar com casca de limão siciliano aromatizada.">' + (f.finalizacao||'') + '</textarea></div>' +
+      '<div style="grid-column:1/-1"><label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12px;padding:8px 10px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--bg3)">' +
+        '<input type="checkbox" id="fc-pausado"' + (f.pausado ? ' checked' : '') + ' style="margin-top:2px;accent-color:var(--blue)">' +
+        '<span><strong>Coquetel pausado</strong><br><span style="color:var(--text3);font-size:11px">Feito só para um cliente. Não aparece para escolher no Comercial (Orçamentos, Degustação) nem no Catálogo. Orçamentos e contratos que já têm ele continuam iguais.</span></span>' +
+      '</label></div>' +
     '</div>' +
     '<div style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Marque os itens que este coquetel precisa</div>' +
     '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Só os itens já marcados ficam à vista. Pra adicionar outro, busque pelo nome abaixo.</div>' +
@@ -1040,6 +1046,7 @@ function salvarFicha(idExistente) {
   var copoNome = document.getElementById('fc-copo-id')?.value || '';
   var descricao = (document.getElementById('fc-descricao')?.value||'').trim();
   var descricaoCatalogo = (document.getElementById('fc-descricao-catalogo')?.value||'').trim();
+  var pausado = !!document.getElementById('fc-pausado')?.checked;
   var metodo = (document.getElementById('fc-metodo')?.value||'').trim().toUpperCase();
   var modoPreparo = (document.getElementById('fc-modo-preparo')?.value||'').trim();
   var finalizacao = (document.getElementById('fc-finalizacao')?.value||'').trim();
@@ -1090,6 +1097,7 @@ function salvarFicha(idExistente) {
   var ficha = Object.assign({}, _fichaAnt, {
     id: idFicha, nome: nome, variantes: variantes,
     copo: copoNome, copoId: '',
+    pausado: pausado,
     descricao: descricao, descricaoCatalogo: descricaoCatalogo, metodo: metodo, modoPreparo: modoPreparo, finalizacao: finalizacao,
     itens: itens,
     criadoEm: _fichaAnt.criadoEm || new Date().toISOString(),
@@ -1127,6 +1135,18 @@ function clonarFicha(id) {
   clone.nome = (f.nome || '') + ' (CÓPIA)';
   setRegrasView('nova-ficha');
   setTimeout(function(){rFormFicha(clone);}, 50);
+}
+
+// Pausar (12-28): coquetel feito só para um cliente some das listas de
+// escolha do Comercial (Orçamentos → Cardápio, Degustação) e do Catálogo do
+// Sistema Separação. Busca por id (orçamento/contrato antigo) continua achando.
+function alternarPausaFicha(id) {
+  var f = (D.fichas||[]).find(function(x){return x.id===id;});
+  if (!f) return;
+  if (f.pausado) delete f.pausado; else f.pausado = true;
+  sv('fichas'); rFichas();
+  if (typeof filtrarFichas === 'function') filtrarFichas();
+  alert2(f.pausado ? '"' + f.nome + '" pausado: não aparece mais no Comercial nem no Catálogo.' : '"' + f.nome + '" reativado.');
 }
 
 function excluirFicha(id) {

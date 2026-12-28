@@ -616,7 +616,7 @@ function _degRenderFotos() {
   var d = _degLista().find(function(x) { return x.id === _degFotosId; });
   if (!corpo || !d) return;
   var fotos = d.fotos || [];
-  var nomes = (D.fichas || []).map(function(f) { return f.nome; }).filter(Boolean).sort(function(a, b) { return a.localeCompare(b, 'pt-BR'); });
+  var nomes = (D.fichas || []).filter(function(f) { return !f.pausado; }).map(function(f) { return f.nome; }).filter(Boolean).sort(function(a, b) { return a.localeCompare(b, 'pt-BR'); });
   corpo.innerHTML =
     '<datalist id="mdegf-coqueteis">' + nomes.map(function(n) { return '<option value="' + _degEsc(n) + '">'; }).join('') + '</datalist>' +
     '<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">' +
