@@ -235,7 +235,8 @@ function _cropSalvar() {
 function rFichasFotos() {
   var cont = document.getElementById('regras-view-fotos');
   if (!cont) return;
-  var lista = (D.fichas || []).slice().sort(function(a, b) { return (a.nome || '').localeCompare(b.nome || ''); });
+  // Coquetel pausado (ficha.pausado, 12-28) não aparece aqui nem no Catálogo.
+  var lista = (D.fichas || []).filter(function(f) { return !f.pausado; }).sort(function(a, b) { return (a.nome || '').localeCompare(b.nome || ''); });
 
   var html = '<div class="sec"><div class="sec-head"><span class="sec-title">📷 Fotos dos Coquetéis</span></div>' +
     '<div style="padding:14px 16px">' +
