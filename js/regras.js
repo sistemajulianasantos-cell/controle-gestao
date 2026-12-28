@@ -659,13 +659,42 @@ function rFichas() {
     cont.innerHTML = '<div style="text-align:center;color:var(--text3);padding:32px;font-size:13px">Nenhuma ficha cadastrada.<br>Cadastre seus coquetéis para que a separação seja preenchida automaticamente.</div>';
     return;
   }
+  // Filtros (12-28): situação, copo, método, pendência e ordem. Ficam em
+  // window._fichasFiltro pra sobreviver ao redesenho (Pausar/Reativar).
+  var ff = window._fichasFiltro || (window._fichasFiltro = { sit: 'ativas', copo: '', metodo: '', pend: '', ordem: 'az', buscaC: '', buscaI: '' });
+  var _elBC = document.getElementById('fichas-busca'), _elBI = document.getElementById('fichas-busca-insumo');
+  if (_elBC) ff.buscaC = _elBC.value; if (_elBI) ff.buscaI = _elBI.value;
+  var _escA = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); };
+  var copos = {}, metodos = {};
+  fichas.forEach(function(f){ var c = _fichaCopoNome(f); if (c) copos[c] = 1; var m = String(f.metodo||'').trim().toUpperCase(); if (m) metodos[m] = 1; });
+  var _opts = function(obj, atual, rotulo){ return '<option value="">' + rotulo + '</option>' + Object.keys(obj).sort(function(a,b){return a.localeCompare(b,'pt-BR');}).map(function(k){ return '<option value="' + _escA(k) + '"' + (k === atual ? ' selected' : '') + '>' + _escA(k) + '</option>'; }).join(''); };
+  var nPaus = fichas.filter(function(f){ return f.pausado; }).length;
+  fichas = fichas.slice();
+  if (ff.ordem === 'recentes') fichas.sort(function(a,b){ return String(b.criadoEm||'').localeCompare(String(a.criadoEm||'')); });
+  else fichas.sort(function(a,b){ return String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'); });
   var html = '<div style="font-size:11px;color:var(--text3);margin-bottom:10px">A ficha diz <strong>o que tem</strong> no coquetel. <strong>Quanto levar</strong> de cada item (base de cálculo, "segue outro item", etc.) agora fica em <a href="#" onclick="go(\'separacao\');setSepView(\'calculos\');return false" style="color:var(--blue)">Separação → Cálculos</a>.</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">' +
-      '<input class="inp" id="fichas-busca" type="text" placeholder="Buscar coquetel..." oninput="filtrarFichas()" style="flex:1;min-width:200px;max-width:300px">' +
-      '<input class="inp" id="fichas-busca-insumo" type="text" list="fichas-insumos-dl" placeholder="Buscar por insumo (ex.: melancia)..." oninput="filtrarFichas()" style="flex:1;min-width:200px;max-width:300px">' +
+      '<input class="inp" id="fichas-busca" type="text" placeholder="Buscar coquetel..." oninput="filtrarFichas()" value="' + _escA(ff.buscaC) + '" style="flex:1;min-width:200px;max-width:300px">' +
+      '<input class="inp" id="fichas-busca-insumo" type="text" list="fichas-insumos-dl" placeholder="Buscar por insumo (ex.: melancia)..." oninput="filtrarFichas()" value="' + _escA(ff.buscaI) + '" style="flex:1;min-width:200px;max-width:300px">' +
       '<datalist id="fichas-insumos-dl">' + _fichasInsumosUsados(fichas).map(function(n){ return '<option value="' + n.replace(/"/g,'&quot;') + '">'; }).join('') + '</datalist>' +
       '<button class="btn-sm" style="background:var(--bg3)" onclick="limparBuscaFichas()">Limpar</button>' +
       '<span id="fichas-busca-info" style="font-size:11px;color:var(--text3)"></span>' +
+    '</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px">' +
+      '<select class="inp" id="fichas-f-sit" onchange="_fichasFiltroMudou()" style="width:auto;min-width:150px">' +
+        '<option value="ativas"' + (ff.sit==='ativas'?' selected':'') + '>Só ativas</option>' +
+        '<option value="pausadas"' + (ff.sit==='pausadas'?' selected':'') + '>Só pausadas (' + nPaus + ')</option>' +
+        '<option value="todas"' + (ff.sit==='todas'?' selected':'') + '>Ativas e pausadas</option>' +
+      '</select>' +
+      '<select class="inp" id="fichas-f-copo" onchange="_fichasFiltroMudou()" style="width:auto;min-width:150px;max-width:240px">' + _opts(copos, ff.copo, 'Todos os copos') + '<option value="__sem"' + (ff.copo==='__sem'?' selected':'') + '>Sem copo</option></select>' +
+      '<select class="inp" id="fichas-f-metodo" onchange="_fichasFiltroMudou()" style="width:auto;min-width:150px">' + _opts(metodos, ff.metodo, 'Todos os métodos') + '</select>' +
+      '<select class="inp" id="fichas-f-pend" onchange="_fichasFiltroMudou()" style="width:auto;min-width:170px">' +
+        [['','Sem filtro de pendência'],['medidas','Sem medidas'],['desc','Sem descrição (proposta)'],['cat','Sem descrição do catálogo'],['preparo','Sem modo de preparo']].map(function(o){ return '<option value="' + o[0] + '"' + (ff.pend===o[0]?' selected':'') + '>' + o[1] + '</option>'; }).join('') +
+      '</select>' +
+      '<select class="inp" id="fichas-f-ordem" onchange="_fichasFiltroMudou(true)" style="width:auto;min-width:140px">' +
+        '<option value="az"' + (ff.ordem==='az'?' selected':'') + '>Ordem A-Z</option>' +
+        '<option value="recentes"' + (ff.ordem==='recentes'?' selected':'') + '>Mais recentes</option>' +
+      '</select>' +
     '</div>';
   html += fichas.map(function(f) {
     var porCat = {};
@@ -691,7 +720,13 @@ function rFichas() {
     // (data-itens, um nome por linha) — misturar os dois ficava abrangente demais.
     var busca = _fichaBuscaNorm(f.nome + ' ' + (f.variantes||''));
     var itensBusca = (f.itens||[]).map(function(i){ return _fichaBuscaNorm(i.nome); }).join('\n');
-    return '<div class="ficha-card sec" data-busca="' + busca.replace(/"/g,'&quot;') + '" data-itens="' + itensBusca.replace(/"/g,'&quot;') + '" style="margin-bottom:10px">' +
+    var pend = [];
+    if (faltaMedida) pend.push('medidas');
+    if (!String(f.descricao||'').trim()) pend.push('desc');
+    if (!String(f.descricaoCatalogo||'').trim()) pend.push('cat');
+    if (!String(f.modoPreparo||'').trim()) pend.push('preparo');
+    return '<div class="ficha-card sec" data-busca="' + busca.replace(/"/g,'&quot;') + '" data-itens="' + itensBusca.replace(/"/g,'&quot;') + '"' +
+      ' data-pausado="' + (f.pausado ? '1' : '') + '" data-copo="' + _escA(_fichaCopoNome(f)) + '" data-metodo="' + _escA(String(f.metodo||'').trim().toUpperCase()) + '" data-pend="' + pend.join(' ') + '" style="margin-bottom:10px">' +
       '<div class="sec-head" style="display:flex;align-items:center;gap:10px">' +
         '<span class="sec-title">🍹 ' + f.nome + '</span>' +
         (f.variantes ? '<span style="color:var(--text3);font-size:11px">' + f.variantes + '</span>' : '') +
@@ -715,6 +750,23 @@ function rFichas() {
     '</div>';
   }).join('');
   cont.innerHTML = html;
+  filtrarFichas();
+}
+
+// Copo da ficha: o escolhido no campo Copo, senão o 1º item de COPOS E TAÇAS.
+function _fichaCopoNome(f) {
+  var c = String((f && f.copo) || '').trim();
+  if (c) return c.toUpperCase();
+  var it = ((f && f.itens) || []).find(function(i){ return String(i.cat||'').toUpperCase() === 'COPOS E TAÇAS'; });
+  return it ? String(it.nome||'').trim().toUpperCase() : '';
+}
+
+function _fichasFiltroMudou(redesenhar) {
+  var ff = window._fichasFiltro || (window._fichasFiltro = {});
+  var v = function(id){ var el = document.getElementById(id); return el ? el.value : ''; };
+  ff.sit = v('fichas-f-sit') || 'ativas'; ff.copo = v('fichas-f-copo'); ff.metodo = v('fichas-f-metodo');
+  ff.pend = v('fichas-f-pend'); ff.ordem = v('fichas-f-ordem') || 'az';
+  if (redesenhar) rFichas(); else filtrarFichas();
 }
 
 function _fichaBuscaNorm(t) {
@@ -748,11 +800,19 @@ function filtrarFichas() {
   var palC = _fichaBuscaNorm(elC ? elC.value : '').trim().split(/\s+/).filter(Boolean);
   var termoI = _fichaBuscaNorm(elI ? elI.value : '').trim().replace(/\s+/g,' ');
   var palI = termoI.split(/[^a-z0-9]+/).filter(Boolean);
+  var ff = window._fichasFiltro || {};
+  var temFiltro = (ff.sit && ff.sit !== 'ativas') || ff.copo || ff.metodo || ff.pend;
   var total = 0, vis = 0;
   document.querySelectorAll('#fichas-body .ficha-card').forEach(function(card) {
     total++;
     var b = card.dataset.busca || '';
     var ok = palC.every(function(p){ return b.indexOf(p) !== -1; });
+    var paus = card.dataset.pausado === '1';
+    if (ok && (ff.sit || 'ativas') === 'ativas' && paus) ok = false;
+    if (ok && ff.sit === 'pausadas' && !paus) ok = false;
+    if (ok && ff.copo) ok = ff.copo === '__sem' ? !card.dataset.copo : card.dataset.copo === ff.copo;
+    if (ok && ff.metodo) ok = card.dataset.metodo === ff.metodo;
+    if (ok && ff.pend) ok = (' ' + (card.dataset.pend || '') + ' ').indexOf(' ' + ff.pend + ' ') !== -1;
     if (ok && palI.length) {
       ok = (card.dataset.itens || '').split('\n').some(function(it){ return _fichaItemBate(it, termoI, palI); });
     }
@@ -767,12 +827,13 @@ function filtrarFichas() {
     if (ok) vis++;
   });
   var info = document.getElementById('fichas-busca-info');
-  if (info) info.textContent = (palC.length || palI.length) ? (vis + ' de ' + total + ' ficha(s)') : '';
+  if (info) info.textContent = (palC.length || palI.length || temFiltro) ? (vis + ' de ' + total + ' ficha(s)') : (vis + ' ficha(s)');
 }
 
 function limparBuscaFichas() {
   ['fichas-busca','fichas-busca-insumo'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
-  filtrarFichas();
+  window._fichasFiltro = { sit: 'ativas', copo: '', metodo: '', pend: '', ordem: (window._fichasFiltro || {}).ordem || 'az', buscaC: '', buscaI: '' };
+  rFichas();
 }
 
 function rFormFicha(fichaExistente) {
