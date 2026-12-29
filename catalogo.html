@@ -73,8 +73,9 @@
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; padding-bottom: 110px; }
   .card { background: var(--card); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; border: 2px solid transparent; transition: border-color .15s; }
   .card.escolhido { border-color: var(--terra); }
-  .foto { aspect-ratio: 4 / 5; background: #E9E4DC; display: flex; align-items: center; justify-content: center; color: var(--texto3); font-size: 12px; overflow: hidden; }
-  .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .foto { position: relative; aspect-ratio: 4 / 5; background: #E9E4DC; display: flex; align-items: center; justify-content: center; color: var(--texto3); font-size: 12px; overflow: hidden; }
+  .foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .9s ease; }
+  .foto img.ativa { opacity: 1; }
   .card-corpo { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
   .cat { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--texto3); margin-bottom: 2px; }
   .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 400; margin: 0 0 4px; }
@@ -281,15 +282,51 @@ async function lerFoto(chave) {
     return s.exists() ? (s.data().valor || null) : null;
   } catch (e) { return null; }
 }
+// Fotos passando no cartão (12-28): principal + extras (c.fotosExtras),
+// trocando sozinhas a cada ~3,6 s; tocar na foto passa para a próxima.
+// fotos[id] = lista de imagens já lidas ([] = sem foto).
 async function carregarFoto(c) {
   if (pedidas[c.id]) return;
   pedidas[c.id] = true;
+  const lista = [];
   let src = await lerFoto('fichaFoto_' + c.id);
   if (!src && c.copoFotoId) src = await lerFoto('insumoFoto_' + c.copoFotoId);
-  fotos[c.id] = src;
-  const box = document.querySelector('.card[data-id="' + CSS.escape(c.id) + '"] .foto');
-  if (box) box.innerHTML = src ? '<img alt="" src="' + src + '">' : 'sem foto';
+  if (src) lista.push(src);
+  fotos[c.id] = lista;
+  pintarFotos(c.id);
+  for (const k of (c.fotosExtras || [])) {
+    const s = await lerFoto('fichaFoto_' + k);
+    if (s && lista.indexOf(s) === -1) { lista.push(s); pintarFotos(c.id); }
+  }
 }
+function pintarFotos(id) {
+  const box = document.querySelector('.card[data-id="' + CSS.escape(id) + '"] .foto');
+  if (!box) return;
+  const lista = fotos[id] || [];
+  if (!lista.length) { box.textContent = 'sem foto'; return; }
+  const jaTem = box.querySelectorAll('img').length;
+  if (!jaTem) box.textContent = '';
+  lista.slice(jaTem).forEach((s, k) => {
+    const img = document.createElement('img');
+    img.src = s; img.alt = '';
+    if (!jaTem && k === 0) img.classList.add('ativa');
+    box.appendChild(img);
+  });
+}
+function proximaFoto(box) {
+  const imgs = box.querySelectorAll('img');
+  if (imgs.length < 2) return;
+  let i = [].findIndex.call(imgs, im => im.classList.contains('ativa'));
+  if (i < 0) i = 0;
+  imgs[i].classList.remove('ativa');
+  imgs[(i + 1) % imgs.length].classList.add('ativa');
+}
+let tickFotos = 0;
+setInterval(() => {
+  if (document.hidden || etapa !== 3) return;
+  tickFotos++;
+  document.querySelectorAll('#grade .foto').forEach((box, i) => { if ((tickFotos + i) % 3 === 0) proximaFoto(box); });
+}, 1200);
 const observer = 'IntersectionObserver' in window ? new IntersectionObserver(ents => {
   ents.forEach(en => {
     if (!en.isIntersecting) return;
@@ -316,10 +353,9 @@ function render() {
   if (observer) observer.disconnect();
   $('grade').innerHTML = lista.length ? lista.map(c => {
     const sel = escolhidos.indexOf(c.nome) !== -1;
-    const f = fotos[c.id];
     const rotCat = (CATS.find(x => x[0] === c.categoria) || [])[0] || '';
     return '<article class="card' + (sel ? ' escolhido' : '') + '" data-id="' + esc(c.id) + '">' +
-      '<div class="foto">' + (f ? '<img alt="" src="' + f + '">' : (f === null ? 'sem foto' : '')) + '</div>' +
+      '<div class="foto"></div>' +
       '<div class="card-corpo">' +
         (rotCat ? '<div class="cat">' + esc(rotCat) + '</div>' : '') +
         '<h3 class="nome">' + esc(c.nome) + '</h3>' +
@@ -331,7 +367,7 @@ function render() {
       '</div></article>';
   }).join('') : '<div class="vazio">Nenhum coquetel com esses filtros. Tente outra categoria, sabor ou evento.</div>';
   document.querySelectorAll('.card').forEach(el => {
-    if (fotos[el.dataset.id] !== undefined) return;
+    if (fotos[el.dataset.id] !== undefined) { pintarFotos(el.dataset.id); return; }
     if (observer) observer.observe(el); else { const c = vitrine.coqueteis.find(x => x.id === el.dataset.id); if (c) carregarFoto(c); }
   });
   renderBarra();
@@ -432,6 +468,8 @@ $('abas').onclick = e => {
   render();
 };
 $('grade').onclick = e => {
+  const ft = e.target.closest('.foto');
+  if (ft) { proximaFoto(ft); return; }
   const mais = e.target.closest('.desc-mais');
   if (mais) {
     const corpo = mais.closest('.card-corpo');
