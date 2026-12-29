@@ -77,6 +77,13 @@
   .foto { position: relative; aspect-ratio: 4 / 5; background: #E9E4DC; display: flex; align-items: center; justify-content: center; color: var(--texto3); font-size: 12px; overflow: hidden; }
   .foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .9s ease; }
   .foto img.ativa { opacity: 1; }
+  /* Marca d'água (12-29): logo por cima da foto, sutil, sai junto no print.
+     Fica no ::after para não sumir quando a foto troca; a foto não recebe
+     toque (salvar imagem pressionando fica na marca, não na foto). */
+  .foto img { pointer-events: none; -webkit-user-drag: none; user-select: none; -webkit-touch-callout: none; }
+  .foto:has(img)::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: url(icons/logo-white.png) center 58% / 52% auto no-repeat;
+    opacity: .3; filter: drop-shadow(0 0 3px rgba(0,0,0,.35)); }
   .card-corpo { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
   .cat { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--texto3); margin-bottom: 2px; }
   .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 400; margin: 0 0 4px; }
