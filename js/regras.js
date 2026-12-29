@@ -661,7 +661,11 @@ function rFichas() {
   }
   // Filtros (12-28): situação, copo, método, pendência e ordem. Ficam em
   // window._fichasFiltro pra sobreviver ao redesenho (Pausar/Reativar).
+  _fichasClassifAuto();
   var ff = window._fichasFiltro || (window._fichasFiltro = { sit: 'ativas', copo: '', metodo: '', pend: '', ordem: 'az', buscaC: '', buscaI: '' });
+  var _sabUsados = {}, _evUsados = {};
+  fichas.forEach(function(f){ (f.sabores||[]).forEach(function(s){ _sabUsados[s] = 1; }); (f.eventos||[]).forEach(function(e){ _evUsados[e] = 1; }); });
+  var nRevisar = fichas.filter(function(f){ return f.classifRevisar; }).length;
   var _elBC = document.getElementById('fichas-busca'), _elBI = document.getElementById('fichas-busca-insumo');
   if (_elBC) ff.buscaC = _elBC.value; if (_elBI) ff.buscaI = _elBI.value;
   var _escA = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); };
@@ -689,8 +693,10 @@ function rFichas() {
       '<select class="inp" id="fichas-f-copo" onchange="_fichasFiltroMudou()" style="width:auto;min-width:150px;max-width:240px">' + _opts(copos, ff.copo, 'Todos os copos') + '<option value="__sem"' + (ff.copo==='__sem'?' selected':'') + '>Sem copo</option></select>' +
       '<select class="inp" id="fichas-f-metodo" onchange="_fichasFiltroMudou()" style="width:auto;min-width:150px">' + _opts(metodos, ff.metodo, 'Todos os métodos') + '</select>' +
       '<select class="inp" id="fichas-f-pend" onchange="_fichasFiltroMudou()" style="width:auto;min-width:170px">' +
-        [['','Sem filtro de pendência'],['medidas','Sem medidas'],['desc','Sem descrição (proposta)'],['cat','Sem descrição do catálogo'],['preparo','Sem modo de preparo']].map(function(o){ return '<option value="' + o[0] + '"' + (ff.pend===o[0]?' selected':'') + '>' + o[1] + '</option>'; }).join('') +
+        [['','Sem filtro de pendência'],['revisar','Sabor/eventos a revisar (' + nRevisar + ')'],['medidas','Sem medidas'],['desc','Sem descrição (proposta)'],['cat','Sem descrição do catálogo'],['preparo','Sem modo de preparo']].map(function(o){ return '<option value="' + o[0] + '"' + (ff.pend===o[0]?' selected':'') + '>' + o[1] + '</option>'; }).join('') +
       '</select>' +
+      '<select class="inp" id="fichas-f-sabor" onchange="_fichasFiltroMudou()" style="width:auto;min-width:140px">' + '<option value="">Todos os sabores</option>' + FICHA_SABORES.filter(function(s){ return _sabUsados[s]; }).map(function(s){ return '<option value="' + _escA(s) + '"' + (ff.sabor===s?' selected':'') + '>' + _escA(s) + '</option>'; }).join('') + '</select>' +
+      '<select class="inp" id="fichas-f-evento" onchange="_fichasFiltroMudou()" style="width:auto;min-width:140px">' + _opts(_evUsados, ff.evento, 'Todos os eventos') + '</select>' +
       '<select class="inp" id="fichas-f-ordem" onchange="_fichasFiltroMudou(true)" style="width:auto;min-width:140px">' +
         '<option value="az"' + (ff.ordem==='az'?' selected':'') + '>Ordem A-Z</option>' +
         '<option value="recentes"' + (ff.ordem==='recentes'?' selected':'') + '>Mais recentes</option>' +
@@ -725,13 +731,15 @@ function rFichas() {
     if (!String(f.descricao||'').trim()) pend.push('desc');
     if (!String(f.descricaoCatalogo||'').trim()) pend.push('cat');
     if (!String(f.modoPreparo||'').trim()) pend.push('preparo');
+    if (f.classifRevisar) pend.push('revisar');
     return '<div class="ficha-card sec" data-busca="' + busca.replace(/"/g,'&quot;') + '" data-itens="' + itensBusca.replace(/"/g,'&quot;') + '"' +
-      ' data-pausado="' + (f.pausado ? '1' : '') + '" data-copo="' + _escA(_fichaCopoNome(f)) + '" data-metodo="' + _escA(String(f.metodo||'').trim().toUpperCase()) + '" data-pend="' + pend.join(' ') + '" style="margin-bottom:10px">' +
+      ' data-pausado="' + (f.pausado ? '1' : '') + '" data-copo="' + _escA(_fichaCopoNome(f)) + '" data-metodo="' + _escA(String(f.metodo||'').trim().toUpperCase()) + '" data-pend="' + pend.join(' ') + '" data-sabores="' + _escA((f.sabores||[]).join('|')) + '" data-eventos="' + _escA((f.eventos||[]).join('|')) + '" style="margin-bottom:10px">' +
       '<div class="sec-head" style="display:flex;align-items:center;gap:10px">' +
         '<span class="sec-title">🍹 ' + f.nome + '</span>' +
         (f.variantes ? '<span style="color:var(--text3);font-size:11px">' + f.variantes + '</span>' : '') +
         (faltaMedida ? '<span style="color:var(--amber);font-size:10px" title="Nenhum ingrediente tem medida — edite a ficha e preencha as quantidades">sem medidas</span>' : '') +
         (f.pausado ? '<span style="color:var(--red);border:1px solid var(--red);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600" title="Não aparece no Comercial nem no Catálogo">PAUSADO</span>' : '') +
+        (f.classifRevisar ? '<span style="color:var(--amber);border:1px solid var(--amber);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600" title="Sabor e eventos preenchidos pelo sistema. Abra Editar, confira e salve.">REVISAR</span>' : '') +
         '<div style="margin-left:auto;display:flex;gap:6px">' +
           '<button class="btn-sm" style="background:var(--bg3)" onclick="alternarPausaFicha(\'' + f.id + '\')" title="' + (f.pausado ? 'Volta a aparecer no Comercial e no Catálogo' : 'Esconde do Comercial e do Catálogo (coquetel feito só para um cliente)') + '">' + (f.pausado ? 'Reativar' : 'Pausar') + '</button>' +
           '<button class="btn-sm" style="background:var(--purple)" onclick="imprimirFichaTecnicaCoquetel(\'' + f.id + '\')">🖨️ Ficha Técnica</button>' +
@@ -740,6 +748,7 @@ function rFichas() {
           '<button class="btn-sm btn-red" onclick="excluirFicha(\'' + f.id + '\')">Excluir</button>' +
         '</div>' +
       '</div>' +
+      _fichaClassifResumoHTML(f) +
       '<div style="padding:8px 16px;display:flex;flex-wrap:wrap;gap:12px;font-size:11px">' +
         (typeof _ftOrdenarPorCategoria === 'function'
           ? _ftOrdenarPorCategoria(Object.entries(porCat), function(e) { return e[0]; })
@@ -751,6 +760,82 @@ function rFichas() {
   }).join('');
   cont.innerHTML = html;
   filtrarFichas();
+}
+
+// ── Perfil de sabor e eventos (12-28) ─────────────────────────────────────
+// f.sabores = lista de FICHA_SABORES; f.eventos = nomes do Cadastro de Tipos
+// de Evento. Usados nos filtros das Fichas e do Catálogo (Sistema Separação).
+// Ficha que nunca foi classificada (f.sabores === undefined) ganha uma
+// sugestão automática pelos ingredientes/descrição e fica com
+// classifRevisar = true até ser salva no formulário.
+var FICHA_SABORES = ['Cítrico', 'Adocicado', 'Amargo', 'Frutado', 'Refrescante', 'Herbal', 'Picante', 'Cremoso', 'Forte', 'Sem álcool'];
+var _FICHA_SABOR_REGRAS = {
+  'Cítrico':     /lim[ao]o|limonada|laranja|tangerina|siciliano|\blima\b|grapefruit|toranja|yuzu|maracuja|bergamota|citric/,
+  'Adocicado':   /leite condensado|licor|chocolate|groselha|grenadine|\bmel\b|caramelo|baunilha|doce de leite|nutella|pacoca|brigadeiro|marshmallow|calda|amarula|baileys|xarope de (?!acucar)|morango|frutas vermelhas|cereja|sorvete/,
+  'Amargo':      /angostura|bitter|campari|aperol|tonica|cynar|fernet|vermute|vermouth|amaro|jager|\bcafe\b|espresso/,
+  'Frutado':     /frutas vermelhas|morango|framboesa|amora|mirtilo|berr(y|ies)|maracuja|manga|abacaxi|melancia|melao|pessego|kiwi|\buva\b|tangerina|caju|goiaba|\bcoco\b|lichia|pitaya|acerola|cranberry|cereja|banana|\bfigo\b|\bpera\b|\bmaca\b|fruta/,
+  'Refrescante': /hortela|pepino|tonica|\bsoda\b|agua com gas|club soda|ginger ale|agua de coco|espumante|prosecco|melancia|sprite|refrescante/,
+  'Herbal':      /manjericao|alecrim|tomilho|hortela|capim|lavanda|salvia|\berva|camomila|hibisco|\bcha\b|botanic/,
+  'Picante':     /gengibre|ginger beer|pimenta|jalapeno|tabasco|chili|picante/,
+  'Cremoso':     /\bleite\b|creme de leite|\bnata\b|sorvete|iogurte|clara|leite de coco|baileys|amarula|chantilly|condensado|cremos/,
+};
+var _FICHA_FORTE = /negroni|old fashioned|martini|manhattan|boulevardier|sazerac|bourbon|whisk/;
+function _fichaTxtNorm(t) { return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function _fichaTemAlcool(f) {
+  return (f.itens || []).some(function(i) {
+    var c = _fichaTxtNorm((typeof categoriaAtualDoInsumo === 'function') ? categoriaAtualDoInsumo(i.nome, i.cat) : i.cat);
+    return c.indexOf('alcool') !== -1 && !/nao\s*alcool/.test(c);
+  });
+}
+function _fichaEventoJovem(t) { return /15\s*anos|debut|infantil|crian|kids|teen|0\s*a\s*10|11\s*a\s*14/.test(_fichaTxtNorm((t.nome||'') + ' ' + (t.grupo||''))); }
+function _fichaSugerirClassif(f) {
+  var ehIngr = (typeof _ftItemEhIngrediente === 'function') ? _ftItemEhIngrediente : function(){ return true; };
+  var ingr = (f.itens || []).filter(ehIngr);
+  var txt = _fichaTxtNorm(f.nome + ' ' + (f.variantes||'') + ' ' + (f.descricao||'') + ' ' + (f.descricaoCatalogo||'') + ' ' + (f.finalizacao||'') + ' ' + ingr.map(function(i){ return i.nome; }).join(' '));
+  var alcool = _fichaTemAlcool(f);
+  var sab = FICHA_SABORES.filter(function(s){ return _FICHA_SABOR_REGRAS[s] && _FICHA_SABOR_REGRAS[s].test(txt); });
+  if (alcool && sab.indexOf('Refrescante') === -1 && sab.indexOf('Cremoso') === -1) {
+    var nAlc = ingr.filter(function(i){ return _fichaTemAlcool({ itens: [i] }); }).length;
+    if (nAlc >= 2 || _FICHA_FORTE.test(txt)) sab.push('Forte');
+  }
+  if (!alcool) sab.push('Sem álcool');
+  var tipos = (typeof getTiposEvento === 'function') ? getTiposEvento() : [];
+  var ev = tipos.filter(function(t){ return !alcool || !_fichaEventoJovem(t); }).map(function(t){ return t.nome; });
+  return { sabores: sab, eventos: ev };
+}
+// Preenche, uma vez, as fichas que nunca tiveram sabor/eventos.
+function _fichasClassifAuto() {
+  var n = 0;
+  (D.fichas || []).forEach(function(f) {
+    if (f.sabores !== undefined) return;
+    var s = _fichaSugerirClassif(f);
+    f.sabores = s.sabores; f.eventos = s.eventos; f.classifRevisar = true; n++;
+  });
+  if (n) { sv('fichas'); if (typeof alert2 === 'function') alert2(n + ' ficha(s) com sabor e eventos sugeridos pelo sistema. Elas estão marcadas como REVISAR.'); }
+}
+function _fichaClassifFormHTML(f) {
+  var esc = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); };
+  var sab = f.sabores || [], ev = f.eventos || [];
+  var tipos = (typeof getTiposEvento === 'function') ? getTiposEvento().map(function(t){ return t.nome; }) : [];
+  ev.forEach(function(e){ if (tipos.indexOf(e) === -1) tipos.push(e); });
+  var chip = function(cls, v, marcado){ return '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;background:var(--bg3);padding:4px 10px;border-radius:999px;border:1px solid var(--border2)"><input type="checkbox" class="' + cls + '" value="' + esc(v) + '"' + (marcado ? ' checked' : '') + ' style="accent-color:var(--blue)">' + esc(v) + '</label>'; };
+  return '<div style="grid-column:1/-1;padding:10px 12px;border:1px solid var(--border2);border-radius:var(--radius)' + (f.classifRevisar ? ';border-color:var(--amber)' : '') + '">' +
+    (f.classifRevisar ? '<div style="font-size:11px;color:var(--amber);margin-bottom:8px">Sabor e eventos foram sugeridos pelo sistema. Confira e salve a ficha para tirar o aviso REVISAR.</div>' : '') +
+    '<div class="lbl" style="margin-bottom:6px">Perfil de sabor (filtro do Catálogo)</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">' + FICHA_SABORES.map(function(s){ return chip('fc-sabor', s, sab.indexOf(s) !== -1); }).join('') + '</div>' +
+    '<div class="lbl" style="margin-bottom:6px">Eventos em que costuma entrar (Cadastro de Tipos de Evento)</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px">' + tipos.map(function(t){ return chip('fc-evento', t, ev.indexOf(t) !== -1); }).join('') + '</div>' +
+  '</div>';
+}
+function _fichaClassifResumoHTML(f) {
+  var sab = f.sabores || [], ev = f.eventos || [];
+  if (!sab.length && !ev.length) return '';
+  var esc = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
+  return '<div style="padding:6px 16px 0;font-size:11px;color:var(--text2)">' +
+    (sab.length ? '<span style="color:var(--text3);font-weight:600">SABOR:</span> ' + esc(sab.join(', ')) : '') +
+    (sab.length && ev.length ? ' &nbsp;·&nbsp; ' : '') +
+    (ev.length ? '<span style="color:var(--text3);font-weight:600">EVENTOS:</span> ' + esc(ev.join(', ')) : '') +
+  '</div>';
 }
 
 // Copo da ficha: o escolhido no campo Copo, senão o 1º item de COPOS E TAÇAS.
@@ -766,6 +851,7 @@ function _fichasFiltroMudou(redesenhar) {
   var v = function(id){ var el = document.getElementById(id); return el ? el.value : ''; };
   ff.sit = v('fichas-f-sit') || 'ativas'; ff.copo = v('fichas-f-copo'); ff.metodo = v('fichas-f-metodo');
   ff.pend = v('fichas-f-pend'); ff.ordem = v('fichas-f-ordem') || 'az';
+  ff.sabor = v('fichas-f-sabor'); ff.evento = v('fichas-f-evento');
   if (redesenhar) rFichas(); else filtrarFichas();
 }
 
@@ -801,7 +887,7 @@ function filtrarFichas() {
   var termoI = _fichaBuscaNorm(elI ? elI.value : '').trim().replace(/\s+/g,' ');
   var palI = termoI.split(/[^a-z0-9]+/).filter(Boolean);
   var ff = window._fichasFiltro || {};
-  var temFiltro = (ff.sit && ff.sit !== 'ativas') || ff.copo || ff.metodo || ff.pend;
+  var temFiltro = (ff.sit && ff.sit !== 'ativas') || ff.copo || ff.metodo || ff.pend || ff.sabor || ff.evento;
   var total = 0, vis = 0;
   document.querySelectorAll('#fichas-body .ficha-card').forEach(function(card) {
     total++;
@@ -812,6 +898,8 @@ function filtrarFichas() {
     if (ok && ff.sit === 'pausadas' && !paus) ok = false;
     if (ok && ff.copo) ok = ff.copo === '__sem' ? !card.dataset.copo : card.dataset.copo === ff.copo;
     if (ok && ff.metodo) ok = card.dataset.metodo === ff.metodo;
+    if (ok && ff.sabor) ok = ('|' + (card.dataset.sabores || '') + '|').indexOf('|' + ff.sabor + '|') !== -1;
+    if (ok && ff.evento) ok = ('|' + (card.dataset.eventos || '') + '|').indexOf('|' + ff.evento + '|') !== -1;
     if (ok && ff.pend) ok = (' ' + (card.dataset.pend || '') + ' ').indexOf(' ' + ff.pend + ' ') !== -1;
     if (ok && palI.length) {
       ok = (card.dataset.itens || '').split('\n').some(function(it){ return _fichaItemBate(it, termoI, palI); });
@@ -832,7 +920,7 @@ function filtrarFichas() {
 
 function limparBuscaFichas() {
   ['fichas-busca','fichas-busca-insumo'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
-  window._fichasFiltro = { sit: 'ativas', copo: '', metodo: '', pend: '', ordem: (window._fichasFiltro || {}).ordem || 'az', buscaC: '', buscaI: '' };
+  window._fichasFiltro = { sit: 'ativas', copo: '', metodo: '', pend: '', sabor: '', evento: '', ordem: (window._fichasFiltro || {}).ordem || 'az', buscaC: '', buscaI: '' };
   rFichas();
 }
 
@@ -903,6 +991,7 @@ function rFormFicha(fichaExistente) {
         '<input type="checkbox" id="fc-pausado"' + (f.pausado ? ' checked' : '') + ' style="margin-top:2px;accent-color:var(--blue)">' +
         '<span><strong>Coquetel pausado</strong><br><span style="color:var(--text3);font-size:11px">Feito só para um cliente. Não aparece para escolher no Comercial (Orçamentos, Degustação) nem no Catálogo. Orçamentos e contratos que já têm ele continuam iguais.</span></span>' +
       '</label></div>' +
+      _fichaClassifFormHTML(f) +
     '</div>' +
     '<div style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Marque os itens que este coquetel precisa</div>' +
     '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">Só os itens já marcados ficam à vista. Pra adicionar outro, busque pelo nome abaixo.</div>' +
@@ -1108,6 +1197,8 @@ function salvarFicha(idExistente) {
   var descricao = (document.getElementById('fc-descricao')?.value||'').trim();
   var descricaoCatalogo = (document.getElementById('fc-descricao-catalogo')?.value||'').trim();
   var pausado = !!document.getElementById('fc-pausado')?.checked;
+  var sabores = [].slice.call(document.querySelectorAll('.fc-sabor:checked')).map(function(el){ return el.value; });
+  var eventos = [].slice.call(document.querySelectorAll('.fc-evento:checked')).map(function(el){ return el.value; });
   var metodo = (document.getElementById('fc-metodo')?.value||'').trim().toUpperCase();
   var modoPreparo = (document.getElementById('fc-modo-preparo')?.value||'').trim();
   var finalizacao = (document.getElementById('fc-finalizacao')?.value||'').trim();
@@ -1159,10 +1250,12 @@ function salvarFicha(idExistente) {
     id: idFicha, nome: nome, variantes: variantes,
     copo: copoNome, copoId: '',
     pausado: pausado,
+    sabores: sabores, eventos: eventos,
     descricao: descricao, descricaoCatalogo: descricaoCatalogo, metodo: metodo, modoPreparo: modoPreparo, finalizacao: finalizacao,
     itens: itens,
     criadoEm: _fichaAnt.criadoEm || new Date().toISOString(),
   });
+  delete ficha.classifRevisar; // salvou a ficha = sabor/eventos revisados
   if (idExistente) {
     var idx = D.fichas.findIndex(function(f){return f.id===idExistente;});
     if (idx>=0) D.fichas[idx] = ficha; else D.fichas.push(ficha);
