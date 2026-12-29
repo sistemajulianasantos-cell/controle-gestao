@@ -264,7 +264,9 @@ function _segRemoverAcesso(uid) {
 function _segRenderAcessos() {
   const el = document.getElementById('seg-acessos');
   if (!el) return;
-  const titulo = '<div style="font-size:14px;font-weight:600;margin-bottom:4px">Contas de acesso ao banco de dados</div>';
+  const meuUid = (typeof window._authUidAtual === 'function' && window._authUidAtual()) || '';
+  const titulo = '<div style="font-size:14px;font-weight:600;margin-bottom:4px">Contas de acesso ao banco de dados</div>' +
+    (meuUid ? '<div style="font-size:12px;color:var(--text3);margin-bottom:8px">Sua conta (código para as regras do Firebase): <strong style="user-select:all;font-family:monospace">' + _segEsc(meuUid) + '</strong></div>' : '');
   if (!_segAcessos) { el.innerHTML = titulo + '<div style="font-size:12px;color:var(--text3)">Carregando...</div>'; return; }
   if (!Array.isArray(_segAcessos)) { el.innerHTML = titulo + '<div style="font-size:12px;color:var(--red)">Não consegui ler: ' + _segEsc(_segAcessos.erro) + '</div>'; return; }
   const hashes = Object.keys(D.senhas || {});

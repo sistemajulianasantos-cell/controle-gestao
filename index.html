@@ -2458,7 +2458,7 @@
 <script src="js/planoPagamento.js?v=20261222a"></script>
 <script src="js/_refConsumoData.js?v=20260610z"></script>
 <script src="js/refConsumo.js?v=20261222a"></script>
-<script src="js/seguranca-admin.js?v=20261222d"></script>
+<script src="js/seguranca-admin.js?v=20261229a"></script>
 
 <script type="module">
 import { initializeApp }    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -3212,6 +3212,7 @@ window._acessoCriar = async function(senha, p, n) {
   await setDoc(doc(db, "acessos", uid), _dadosAcesso(p, n, await _sha256(senha), senha));
   return uid;
 };
+window._authUidAtual = function() { return auth.currentUser ? auth.currentUser.uid : ''; };
 window._acessoListar = async function() {
   const snap = await getDocs(collection(db, "acessos"));
   return snap.docs.map(d => Object.assign({ uid: d.id }, d.data()));
