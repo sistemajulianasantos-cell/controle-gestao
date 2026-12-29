@@ -70,41 +70,19 @@
   .sabor { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--borda); background: #fff; color: var(--texto2); cursor: pointer; }
   .sabor.ativo { background: var(--terra); border-color: var(--terra); color: #fff; }
   .info { font-size: 13px; color: var(--texto3); margin: 4px 0 12px; }
-  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; padding-bottom: 120px; }
-  .card { background: var(--card); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; border: 2px solid transparent; transition: border-color .15s, box-shadow .15s; }
-  .card:hover { box-shadow: 0 8px 20px rgba(0,0,0,.08); }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; padding-bottom: 110px; }
+  .card { background: var(--card); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; border: 2px solid transparent; transition: border-color .15s; }
   .card.escolhido { border-color: var(--terra); }
+  .foto { aspect-ratio: 4 / 5; background: #E9E4DC; display: flex; align-items: center; justify-content: center; color: var(--texto3); font-size: 12px; overflow: hidden; }
+  .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .card-corpo { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
   .cat { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--texto3); margin-bottom: 2px; }
-  .card .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 400; margin: 0 0 4px; cursor: pointer; }
+  .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 400; margin: 0 0 4px; }
   .tags { font-size: 12px; color: var(--terra-esc); margin-bottom: 6px; }
   .desc { font-size: 13px; color: var(--texto2); margin: 0 0 12px; flex: 1; }
-  .card .foto { cursor: pointer; border-radius: 0; background: #E9E4DC; }
-  .foto { position: relative; aspect-ratio: 4 / 5; background: rgba(255,255,255,.35); overflow: hidden; border-radius: 6px; }
-  .slides { position: absolute; inset: 0; }
-  .slides img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .9s ease; }
-  .slides img.ativa { opacity: 1; }
-  .foto-vazia { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--texto3); }
-  .tem-foto > .foto-vazia { display: none; }
-  .selo { position: absolute; top: 8px; left: 8px; z-index: 2; background: var(--terra); color: #fff; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
   .btn-escolher { font: inherit; font-weight: 600; padding: 9px; border-radius: 10px; border: 1px solid var(--terra); background: #fff; color: var(--terra); cursor: pointer; }
   .card.escolhido .btn-escolher { background: var(--terra); color: #fff; }
   .btn-escolher[disabled] { border-color: var(--borda); color: var(--texto3); cursor: default; }
-  /* Janela de detalhes */
-  .det-fundo { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; padding: 16px; }
-  .det-fundo.on { display: flex; }
-  .det-caixa { position: relative; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; border-radius: 16px; padding: 22px 20px 20px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
-  .det-fechar { position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,.75); border: none; border-radius: 14px; padding: 5px 12px; font: inherit; font-size: 12px; color: var(--texto2); cursor: pointer; z-index: 2; }
-  .det-cat { text-align: center; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--texto3); margin-top: 6px; }
-  .det-nome { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 32px; color: #2a2a2a; line-height: 1.05; text-align: center; letter-spacing: -.5px; padding: 4px 40px 0; margin: 0 0 12px; }
-  .det-foto { cursor: pointer; }
-  .pontos { display: flex; justify-content: center; gap: 6px; min-height: 8px; margin: 10px 0 4px; }
-  .pontos span { width: 7px; height: 7px; border-radius: 50%; background: rgba(0,0,0,.2); }
-  .pontos span.ativo { background: #2a2a2a; }
-  .det-sab { text-align: center; font-size: 13px; color: var(--terra-esc); margin: 6px 0 8px; }
-  .det-desc { font-size: 14px; color: #3a3a3a; line-height: 1.55; margin: 0 0 14px; }
-  .det-btn { width: 100%; }
-  .det-aviso { font-size: 12px; color: var(--texto3); text-align: center; margin-top: 8px; }
   .vazio { text-align: center; color: var(--texto3); padding: 40px 10px; grid-column: 1 / -1; }
   .barra { position: fixed; left: 0; right: 0; bottom: 0; background: var(--verde); color: #fff; padding: 12px 16px; display: none; z-index: 10; }
   .barra.on { display: block; }
@@ -124,7 +102,7 @@
   .destaque { background: var(--bg); border-left: 3px solid var(--terra); border-radius: 8px; padding: 12px 14px; font-size: 14px; color: var(--texto2); }
   .nota { font-size: 13px; color: var(--texto3); margin: 12px 0 0; }
   .rev-qtd { font-size: 14px; color: var(--texto2); margin: 16px 0 0; }
-  @media (max-width: 520px) { .barra-txt strong { font-size: 14px; } .barra .btn { padding: 10px 14px; } .barra-aviso { font-size: 11px; line-height: 1.3; } }
+  @media (max-width: 520px) { .barra-txt strong { font-size: 14px; } .barra .btn { padding: 10px 14px; } }
   .rodape { text-align: center; font-size: 12px; color: var(--texto3); padding: 10px 0 30px; }
 </style>
 </head>
@@ -209,13 +187,6 @@
   <div class="rodape">Romero Coquetéis</div>
 </div>
 
-<div class="det-fundo" id="detalhe" role="dialog" aria-modal="true">
-  <div class="det-caixa" id="det-caixa">
-    <button type="button" class="det-fechar">Fechar</button>
-    <div id="det-corpo"></div>
-  </div>
-</div>
-
 <div class="barra" id="barra">
   <div class="wrap">
     <span class="barra-txt"><strong id="barra-cont"></strong><span class="barra-aviso" id="barra-aviso"></span></span>
@@ -274,10 +245,7 @@ function irPara(n, semHistorico) {
   if (!semHistorico) history.pushState({ etapa: n }, '', '#etapa' + n);
   window.scrollTo(0, 0);
 }
-window.addEventListener('popstate', e => {
-  if ($('detalhe').classList.contains('on')) { fecharDetalhe(true); return; }
-  irPara((e.state && e.state.etapa) || 1, true);
-});
+window.addEventListener('popstate', e => irPara((e.state && e.state.etapa) || 1, true));
 document.body.addEventListener('click', e => {
   const b = e.target.closest('[data-ir]');
   if (b) irPara(+b.dataset.ir);
@@ -287,101 +255,32 @@ $('passos').onclick = e => {
   if (b && +b.dataset.p <= etapaMax) irPara(+b.dataset.p);
 };
 
-/* ── Fotos: principal + extras, passando sozinhas (igual ao Catálogo do
-   Sistema Separação). 1 documento por foto, lidas quando o card aparece. ── */
-const FUNDOS = ['#F3E3DC', '#E9EEDF', '#F5ECD7', '#EFE4E8', '#E6ECEA', '#F4E6D4'];
-function fundo(c) {
-  const s = String(c.id || c.nome || ''); let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return FUNDOS[h % FUNDOS.length];
-}
+/* ── Fotos (1 documento por foto, carregadas quando o card aparece) ── */
 async function lerFoto(chave) {
   try {
     const s = await getDoc(doc(db, 'dados', chave));
     return s.exists() ? (s.data().valor || null) : null;
   } catch (e) { return null; }
 }
-function porSlide(caixa, src) {
-  if (!caixa || !src) return;
-  if ([].some.call(caixa.children, im => im.getAttribute('src') === src)) return;
-  const img = document.createElement('img');
-  img.src = src; img.alt = '';
-  if (!caixa.children.length) img.classList.add('ativa');
-  caixa.appendChild(img);
-  caixa.parentElement.classList.add('tem-foto');
-  pontos(caixa);
-}
-function avancar(caixa, passo) {
-  const n = caixa.children.length; if (n < 2) return;
-  let i = [].findIndex.call(caixa.children, im => im.classList.contains('ativa'));
-  if (i < 0) i = 0;
-  caixa.children[i].classList.remove('ativa');
-  caixa.children[(i + passo + n) % n].classList.add('ativa');
-  pontos(caixa);
-}
-function pontos(caixa) {
-  const el = caixa.id && document.getElementById(caixa.id + '-pontos');
-  if (!el) return;
-  const n = caixa.children.length;
-  const at = [].findIndex.call(caixa.children, im => im.classList.contains('ativa'));
-  el.innerHTML = n > 1 ? Array.from({ length: n }, (_, k) => '<span' + (k === at ? ' class="ativo"' : '') + '></span>').join('') : '';
-}
-function adicionarFoto(id, src) {
-  if (!src) return;
-  const lista = fotos[id] || (fotos[id] = []);
-  if (lista.indexOf(src) === -1) lista.push(src);
-  porSlide(document.getElementById('sl-' + id), src);
-  if (detalheId === id) porSlide(document.getElementById('det-slides'), src);
-}
-async function carregarFotos(c) {
+async function carregarFoto(c) {
   if (pedidas[c.id]) return;
   pedidas[c.id] = true;
-  fotos[c.id] = fotos[c.id] || [];
   let src = await lerFoto('fichaFoto_' + c.id);
   if (!src && c.copoFotoId) src = await lerFoto('insumoFoto_' + c.copoFotoId);
-  if (src) fotos[c.id].unshift(src);
-  porSlideInicio(c.id, src);
-  for (const k of (c.fotosExtras || [])) adicionarFoto(c.id, await lerFoto('fichaFoto_' + k));
-  semFoto(c.id);
-}
-function porSlideInicio(id, src) {
-  if (!src) return;
-  const caixa = document.getElementById('sl-' + id);
-  if (caixa && ![].some.call(caixa.children, im => im.getAttribute('src') === src)) {
-    porSlide(caixa, src);
-  }
-  if (detalheId === id) porSlide(document.getElementById('det-slides'), src);
-}
-function semFoto(id) {
-  if ((fotos[id] || []).length) return;
-  const box = document.querySelector('.card[data-id="' + CSS.escape(id) + '"] .foto-vazia');
-  if (box) box.textContent = 'sem foto';
+  fotos[c.id] = src;
+  const box = document.querySelector('.card[data-id="' + CSS.escape(c.id) + '"] .foto');
+  if (box) box.innerHTML = src ? '<img alt="" src="' + src + '">' : 'sem foto';
 }
 const observer = 'IntersectionObserver' in window ? new IntersectionObserver(ents => {
   ents.forEach(en => {
     if (!en.isIntersecting) return;
     observer.unobserve(en.target);
     const c = vitrine.coqueteis.find(x => x.id === en.target.dataset.id);
-    if (c) carregarFotos(c);
+    if (c) carregarFoto(c);
   });
 }, { rootMargin: '300px' }) : null;
 
-let tick = 0, pausaDet = 0;
-setInterval(() => {
-  if (document.hidden) return;
-  tick++;
-  const det = document.getElementById('det-slides');
-  if (det && $('detalhe').classList.contains('on')) {
-    if (pausaDet > 0) pausaDet--; else if (tick % 3 === 0) avancar(det, 1);
-    return;
-  }
-  if (etapa !== 3) return;
-  document.querySelectorAll('#grade .slides').forEach((cx, i) => { if ((tick + i) % 3 === 0) avancar(cx, 1); });
-}, 1200);
-
 /* ── Seleção ── */
-function rotuloCat(c) { return (CATS.find(x => x[0] === c.categoria) || [])[0] || ''; }
-
 function render() {
   const ev = $('f-evento').value;
   const busca = norm($('f-busca').value).trim();
@@ -393,17 +292,17 @@ function render() {
     return true;
   });
   $('info').textContent = lista.length + (lista.length === 1 ? ' coquetel' : ' coquetéis') +
-    (catSel || ev || saboresSel.length || busca ? ' com esses filtros' : '') + ' · toque na foto para ampliar';
+    (catSel || ev || saboresSel.length || busca ? ' com esses filtros' : '');
   const cheio = escolhidos.length >= LIMITE;
   if (observer) observer.disconnect();
   $('grade').innerHTML = lista.length ? lista.map(c => {
     const sel = escolhidos.indexOf(c.nome) !== -1;
-    const cat = rotuloCat(c);
+    const f = fotos[c.id];
+    const rotCat = (CATS.find(x => x[0] === c.categoria) || [])[0] || '';
     return '<article class="card' + (sel ? ' escolhido' : '') + '" data-id="' + esc(c.id) + '">' +
-      '<div class="foto" title="Ver detalhes e mais fotos">' + (sel ? '<span class="selo">Selecionado</span>' : '') +
-        '<div class="slides" id="sl-' + esc(c.id) + '"></div><div class="foto-vazia"></div></div>' +
+      '<div class="foto">' + (f ? '<img alt="" src="' + f + '">' : (f === null ? 'sem foto' : '')) + '</div>' +
       '<div class="card-corpo">' +
-        (cat ? '<div class="cat">' + esc(cat) + '</div>' : '') +
+        (rotCat ? '<div class="cat">' + esc(rotCat) + '</div>' : '') +
         '<h3 class="nome">' + esc(c.nome) + '</h3>' +
         ((c.sabores || []).length ? '<div class="tags">' + esc(c.sabores.join(' · ')) + '</div>' : '') +
         '<p class="desc">' + esc(c.descricao) + '</p>' +
@@ -411,63 +310,11 @@ function render() {
           (sel ? 'Selecionado' : (cheio ? 'Limite de ' + LIMITE + ' atingido' : 'Selecionar')) + '</button>' +
       '</div></article>';
   }).join('') : '<div class="vazio">Nenhum coquetel com esses filtros. Tente outra categoria, sabor ou evento.</div>';
-  lista.forEach(c => (fotos[c.id] || []).forEach(src => porSlide(document.getElementById('sl-' + c.id), src)));
-  document.querySelectorAll('#grade .card').forEach(el => {
-    const id = el.dataset.id;
-    if (pedidas[id]) { semFoto(id); return; }
-    if (observer) observer.observe(el); else { const c = vitrine.coqueteis.find(x => x.id === id); if (c) carregarFotos(c); }
+  document.querySelectorAll('.card').forEach(el => {
+    if (fotos[el.dataset.id] !== undefined) return;
+    if (observer) observer.observe(el); else { const c = vitrine.coqueteis.find(x => x.id === el.dataset.id); if (c) carregarFoto(c); }
   });
   renderBarra();
-}
-
-/* ── Janela de detalhes ── */
-let detalheId = null;
-function abrirDetalhe(id) {
-  const c = vitrine.coqueteis.find(x => x.id === id); if (!c) return;
-  detalheId = id;
-  const cat = rotuloCat(c);
-  $('det-caixa').style.background = fundo(c);
-  $('det-corpo').innerHTML =
-    (cat ? '<div class="det-cat">' + esc(cat) + '</div>' : '') +
-    '<h2 class="det-nome">' + esc(c.nome) + '</h2>' +
-    '<div class="foto det-foto"><div class="slides" id="det-slides"></div><div class="foto-vazia"></div></div>' +
-    '<div class="pontos" id="det-slides-pontos"></div>' +
-    ((c.sabores || []).length ? '<div class="det-sab">' + esc(c.sabores.join(' · ')) + '</div>' : '') +
-    (c.descricao ? '<p class="det-desc">' + esc(c.descricao) + '</p>' : '') +
-    '<button type="button" class="btn btn-pri det-btn" id="det-btn"></button>' +
-    '<div class="det-aviso" id="det-aviso"></div>';
-  (fotos[id] || []).forEach(src => porSlide($('det-slides'), src));
-  if (!pedidas[id]) carregarFotos(c); else if (!(fotos[id] || []).length) $('det-caixa').querySelector('.foto-vazia').textContent = 'sem foto';
-  atualizarBtnDetalhe();
-  const area = $('det-caixa').querySelector('.det-foto');
-  let x0 = null;
-  area.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
-  area.addEventListener('touchend', e => {
-    if (x0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0; x0 = null;
-    if (Math.abs(dx) > 40) { avancar($('det-slides'), dx < 0 ? 1 : -1); pausaDet = 3; }
-  });
-  area.addEventListener('click', () => { avancar($('det-slides'), 1); pausaDet = 3; });
-  $('detalhe').classList.add('on');
-  document.body.style.overflow = 'hidden';
-  history.pushState({ etapa: etapa, detalhe: id }, '', '#etapa' + etapa);
-}
-function fecharDetalhe(doVoltar) {
-  if (!$('detalhe').classList.contains('on')) return;
-  $('detalhe').classList.remove('on');
-  document.body.style.overflow = '';
-  detalheId = null;
-  if (!doVoltar && history.state && history.state.detalhe) history.back();
-}
-function atualizarBtnDetalhe() {
-  const c = vitrine.coqueteis.find(x => x.id === detalheId); if (!c) return;
-  const sel = escolhidos.indexOf(c.nome) !== -1;
-  const cheio = !sel && escolhidos.length >= LIMITE;
-  $('det-btn').textContent = sel ? 'Remover da seleção' : 'Selecionar este coquetel';
-  $('det-btn').disabled = cheio;
-  $('det-btn').classList.toggle('btn-sec', sel);
-  $('det-btn').classList.toggle('btn-pri', !sel);
-  $('det-aviso').textContent = cheio ? 'Você atingiu o limite de 8 coquetéis. Para escolher outro, remova uma das opções anteriores.' : (escolhidos.length + ' de ' + LIMITE + ' coquetéis selecionados');
 }
 
 function renderBarra() {
@@ -564,20 +411,7 @@ $('abas').onclick = e => {
   document.querySelectorAll('.aba').forEach(x => x.classList.toggle('ativo', x === b));
   render();
 };
-$('grade').onclick = e => {
-  const b = e.target.closest('.btn-escolher');
-  if (b) { if (!b.disabled) alternar(b.dataset.nome); return; }
-  const card = e.target.closest('.card');
-  if (card && e.target.closest('.foto, .nome')) abrirDetalhe(card.dataset.id);
-};
-$('detalhe').onclick = e => {
-  if (e.target === $('detalhe') || e.target.closest('.det-fechar')) { fecharDetalhe(); return; }
-  if (e.target.closest('#det-btn')) {
-    const c = vitrine.coqueteis.find(x => x.id === detalheId);
-    if (c) { alternar(c.nome); atualizarBtnDetalhe(); }
-  }
-};
-document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharDetalhe(); });
+$('grade').onclick = e => { const b = e.target.closest('.btn-escolher'); if (b && !b.disabled) alternar(b.dataset.nome); };
 $('barra-btn').onclick = () => irPara(4);
 $('lista-escolhidos').onclick = e => {
   const b = e.target.closest('[data-tirar]'); if (!b) return;
