@@ -71,12 +71,15 @@
   .sabor.ativo { background: var(--terra); border-color: var(--terra); color: #fff; }
   .info { font-size: 13px; color: var(--texto3); margin: 4px 0 12px; }
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; padding-bottom: 120px; }
-  @media (max-width: 520px) { .grade { grid-template-columns: 1fr 1fr; gap: 12px; } .card { padding: 10px 10px 12px !important; } .card .nome { font-size: 17px !important; min-height: 40px !important; } }
-  /* Cartão estilo pôster, igual ao Catálogo do Sistema Separação */
-  .card { border-radius: 14px; padding: 14px 14px 14px; display: flex; flex-direction: column; cursor: pointer; border: 2px solid transparent; box-shadow: 0 2px 10px rgba(0,0,0,.06); transition: transform .15s, box-shadow .15s, border-color .15s; -webkit-tap-highlight-color: transparent; }
-  .card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,.1); }
+  .card { background: var(--card); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; border: 2px solid transparent; transition: border-color .15s, box-shadow .15s; }
+  .card:hover { box-shadow: 0 8px 20px rgba(0,0,0,.08); }
   .card.escolhido { border-color: var(--terra); }
-  .card .nome { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 22px; color: #2a2a2a; line-height: 1.1; text-align: center; min-height: 50px; display: flex; align-items: center; justify-content: center; margin: 0 0 10px; letter-spacing: -.3px; }
+  .card-corpo { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
+  .cat { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--texto3); margin-bottom: 2px; }
+  .card .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 400; margin: 0 0 4px; cursor: pointer; }
+  .tags { font-size: 12px; color: var(--terra-esc); margin-bottom: 6px; }
+  .desc { font-size: 13px; color: var(--texto2); margin: 0 0 12px; flex: 1; }
+  .card .foto { cursor: pointer; border-radius: 0; background: #E9E4DC; }
   .foto { position: relative; aspect-ratio: 4 / 5; background: rgba(255,255,255,.35); overflow: hidden; border-radius: 6px; }
   .slides { position: absolute; inset: 0; }
   .slides img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .9s ease; }
@@ -84,7 +87,7 @@
   .foto-vazia { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--texto3); }
   .tem-foto > .foto-vazia { display: none; }
   .selo { position: absolute; top: 8px; left: 8px; z-index: 2; background: var(--terra); color: #fff; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
-  .btn-escolher { margin-top: 10px; font: inherit; font-size: 13px; font-weight: 600; padding: 8px; border-radius: 10px; border: 1px solid var(--terra); background: rgba(255,255,255,.75); color: var(--terra); cursor: pointer; }
+  .btn-escolher { font: inherit; font-weight: 600; padding: 9px; border-radius: 10px; border: 1px solid var(--terra); background: #fff; color: var(--terra); cursor: pointer; }
   .card.escolhido .btn-escolher { background: var(--terra); color: #fff; }
   .btn-escolher[disabled] { border-color: var(--borda); color: var(--texto3); cursor: default; }
   /* Janela de detalhes */
@@ -390,18 +393,23 @@ function render() {
     return true;
   });
   $('info').textContent = lista.length + (lista.length === 1 ? ' coquetel' : ' coquetéis') +
-    (catSel || ev || saboresSel.length || busca ? ' com esses filtros' : '') + ' · toque no coquetel para ver os detalhes';
+    (catSel || ev || saboresSel.length || busca ? ' com esses filtros' : '') + ' · toque na foto para ampliar';
   const cheio = escolhidos.length >= LIMITE;
   if (observer) observer.disconnect();
   $('grade').innerHTML = lista.length ? lista.map(c => {
     const sel = escolhidos.indexOf(c.nome) !== -1;
-    return '<article class="card' + (sel ? ' escolhido' : '') + '" data-id="' + esc(c.id) + '" style="background:' + fundo(c) + '">' +
-      '<h3 class="nome">' + esc(c.nome) + '</h3>' +
-      '<div class="foto">' + (sel ? '<span class="selo">Selecionado</span>' : '') +
+    const cat = rotuloCat(c);
+    return '<article class="card' + (sel ? ' escolhido' : '') + '" data-id="' + esc(c.id) + '">' +
+      '<div class="foto" title="Ver detalhes e mais fotos">' + (sel ? '<span class="selo">Selecionado</span>' : '') +
         '<div class="slides" id="sl-' + esc(c.id) + '"></div><div class="foto-vazia"></div></div>' +
-      '<button type="button" class="btn-escolher" data-nome="' + esc(c.nome) + '"' + (!sel && cheio ? ' disabled' : '') + '>' +
-        (sel ? 'Selecionado' : (cheio ? 'Limite atingido' : 'Selecionar')) + '</button>' +
-    '</article>';
+      '<div class="card-corpo">' +
+        (cat ? '<div class="cat">' + esc(cat) + '</div>' : '') +
+        '<h3 class="nome">' + esc(c.nome) + '</h3>' +
+        ((c.sabores || []).length ? '<div class="tags">' + esc(c.sabores.join(' · ')) + '</div>' : '') +
+        '<p class="desc">' + esc(c.descricao) + '</p>' +
+        '<button type="button" class="btn-escolher" data-nome="' + esc(c.nome) + '"' + (!sel && cheio ? ' disabled' : '') + '>' +
+          (sel ? 'Selecionado' : (cheio ? 'Limite de ' + LIMITE + ' atingido' : 'Selecionar')) + '</button>' +
+      '</div></article>';
   }).join('') : '<div class="vazio">Nenhum coquetel com esses filtros. Tente outra categoria, sabor ou evento.</div>';
   lista.forEach(c => (fotos[c.id] || []).forEach(src => porSlide(document.getElementById('sl-' + c.id), src)));
   document.querySelectorAll('#grade .card').forEach(el => {
@@ -560,7 +568,7 @@ $('grade').onclick = e => {
   const b = e.target.closest('.btn-escolher');
   if (b) { if (!b.disabled) alternar(b.dataset.nome); return; }
   const card = e.target.closest('.card');
-  if (card) abrirDetalhe(card.dataset.id);
+  if (card && e.target.closest('.foto, .nome')) abrirDetalhe(card.dataset.id);
 };
 $('detalhe').onclick = e => {
   if (e.target === $('detalhe') || e.target.closest('.det-fechar')) { fecharDetalhe(); return; }
