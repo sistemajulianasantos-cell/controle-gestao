@@ -4,16 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Romero Coquetéis | Monte a carta do seu evento</title>
+<title>Romero Coquetéis | A carta de coquetéis</title>
 <link rel="icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <!--
   Catálogo público para o cliente (12-28). Sem login: lê publico/catalogo
   (cópia de vitrine publicada pelo Gestão, js/vitrine.js) e as fotos em
-  dados/fichaFoto_* e dados/insumoFoto_* (liberadas em firestore.rules).
+  dados/fichaFoto_* e dados/insumoFoto_* (liberadas nas regras do Firebase).
   Não grava nada: a seleção volta para a Romero por WhatsApp.
-  Parâmetros opcionais no link: ?evento=Casamento&nome=Ana
+  4 etapas em sequência (apresentação, personalização, seleção, envio);
+  limite de 8 coquetéis. Parâmetros opcionais: ?evento=Casamento&nome=Ana
 -->
 <style>
   :root {
@@ -21,26 +22,41 @@
     --texto: #1F2421; --texto2: #4B5563; --texto3: #6B7280; --borda: #DDD6CC;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--texto); font-size: 15px; line-height: 1.5; }
-  .topo { background: var(--verde); color: #fff; padding: 22px 20px 26px; text-align: center; }
-  .topo img { height: 74px; }
-  .topo h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 26px; margin: 10px 0 0; letter-spacing: .3px; }
+  body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--texto); font-size: 15px; line-height: 1.55; }
+  .topo { background: var(--verde); color: #fff; padding: 18px 20px 16px; text-align: center; }
+  .topo img { height: 64px; }
+  .passos { display: flex; justify-content: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+  .passo { font-size: 12px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); color: rgba(255,255,255,.65); background: none; font-family: inherit; }
+  .passo.feito { color: #fff; border-color: rgba(255,255,255,.6); cursor: pointer; }
+  .passo.atual { background: var(--terra); border-color: var(--terra); color: #fff; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
-  .intro { background: var(--card); border-radius: 16px; padding: 20px 22px; margin: -14px auto 18px; max-width: 760px; box-shadow: 0 6px 20px rgba(0,0,0,.06); position: relative; }
-  .intro p { margin: 0 0 10px; color: var(--texto2); }
-  .intro h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: var(--terra); margin: 16px 0 8px; }
-  .intro ul, .intro ol { margin: 0; padding-left: 20px; color: var(--texto2); }
-  .intro li { margin-bottom: 5px; }
-  .intro strong { color: var(--texto); }
-  .intro-mais { display: none; }
-  .intro.aberta .intro-mais { display: block; }
-  .intro-btn { background: none; border: none; color: var(--terra); font: inherit; font-weight: 600; cursor: pointer; padding: 4px 0 0; }
-  .filtros { background: var(--bg); padding: 12px 0 10px; }
+  .etapa { display: none; }
+  .etapa.on { display: block; }
+  .painel { background: var(--card); border-radius: 18px; padding: 28px 26px; margin: 22px auto; max-width: 760px; box-shadow: 0 6px 20px rgba(0,0,0,.05); }
+  h1, h2.tit { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; color: var(--verde); }
+  h1 { font-size: 30px; margin: 0 0 14px; line-height: 1.2; }
+  h2.tit { font-size: 26px; margin: 22px 0 6px; }
+  .painel p { color: var(--texto2); margin: 0 0 12px; }
+  .blocos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 18px 0 6px; }
+  .bloco { background: var(--bg); border-radius: 14px; padding: 16px 18px; }
+  .bloco h3 { margin: 0 0 6px; font-size: 15px; color: var(--terra-esc); }
+  .bloco p { margin: 0; font-size: 14px; }
+  .nav-etapa { display: flex; justify-content: space-between; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  .btn { font: inherit; font-weight: 600; padding: 12px 22px; border-radius: 12px; cursor: pointer; }
+  .btn-pri { background: var(--terra); border: none; color: #fff; }
+  .btn-pri:hover { background: var(--terra-esc); }
+  .btn-sec { background: #fff; border: 1px solid var(--borda); color: var(--texto2); }
+  .btn-pri[disabled] { opacity: .45; cursor: default; }
+  .sel-intro { color: var(--texto2); margin: 0 0 6px; max-width: 760px; }
+  .abas { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 4px; }
+  .aba { font: inherit; font-weight: 600; font-size: 14px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--borda); background: #fff; color: var(--texto2); cursor: pointer; }
+  .aba.ativo { background: var(--verde); border-color: var(--verde); color: #fff; }
+  .filtros { background: var(--bg); padding: 10px 0 8px; }
   @media (min-width: 700px) { .filtros { position: sticky; top: 0; z-index: 5; } }
-  @media (max-width: 520px) { .filtros select { width: 100%; } }
   .filtros-linha { display: flex; gap: 10px; flex-wrap: wrap; }
   .filtros select, .filtros input { font: inherit; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; color: var(--texto); }
   .filtros select { min-width: 200px; }
+  @media (max-width: 520px) { .filtros select { width: 100%; } }
   .filtros input { flex: 1; min-width: 180px; }
   .sabores { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .sabor { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--borda); background: #fff; color: var(--texto2); cursor: pointer; }
@@ -52,34 +68,33 @@
   .foto { aspect-ratio: 4 / 5; background: #E9E4DC; display: flex; align-items: center; justify-content: center; color: var(--texto3); font-size: 12px; overflow: hidden; }
   .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .card-corpo { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
-  .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; margin: 0 0 4px; }
+  .cat { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--texto3); margin-bottom: 2px; }
+  .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 400; margin: 0 0 4px; }
   .tags { font-size: 12px; color: var(--terra-esc); margin-bottom: 6px; }
   .desc { font-size: 13px; color: var(--texto2); margin: 0 0 12px; flex: 1; }
   .btn-escolher { font: inherit; font-weight: 600; padding: 9px; border-radius: 10px; border: 1px solid var(--terra); background: #fff; color: var(--terra); cursor: pointer; }
   .card.escolhido .btn-escolher { background: var(--terra); color: #fff; }
+  .btn-escolher[disabled] { border-color: var(--borda); color: var(--texto3); cursor: default; }
   .vazio { text-align: center; color: var(--texto3); padding: 40px 10px; grid-column: 1 / -1; }
   .barra { position: fixed; left: 0; right: 0; bottom: 0; background: var(--verde); color: #fff; padding: 12px 16px; display: none; z-index: 10; }
   .barra.on { display: block; }
   .barra .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .barra button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: none; background: var(--terra); color: #fff; cursor: pointer; }
-  .fundo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 20; align-items: flex-end; justify-content: center; }
-  .fundo.on { display: flex; }
-  .janela { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 20px; }
-  @media (min-width: 700px) { .fundo { align-items: center; } .janela { border-radius: 18px; } }
-  .janela h3 { margin: 0 0 12px; font-family: Georgia, serif; font-weight: 400; font-size: 22px; }
-  .escolhidos { list-style: none; padding: 0; margin: 0 0 14px; }
-  .escolhidos li { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #EEE; }
-  .escolhidos button { font: inherit; font-size: 12px; background: none; border: none; color: var(--texto3); text-decoration: underline; cursor: pointer; }
+  .barra-txt strong { font-size: 16px; }
+  .barra .btn { white-space: nowrap; flex-shrink: 0; }
+  .barra-aviso { display: block; font-size: 12px; color: #F0C9B0; }
+  .escolhidos { list-style: none; padding: 0; margin: 14px 0 18px; }
+  .escolhidos li { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid #EEE; }
+  .escolhidos button { font: inherit; font-size: 13px; background: none; border: none; color: var(--texto3); text-decoration: underline; cursor: pointer; }
   .campo { margin-bottom: 10px; }
   .campo label { display: block; font-size: 12px; font-weight: 600; color: var(--texto2); margin-bottom: 3px; }
-  .campo input, .campo select, .campo textarea { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--borda); border-radius: 10px; }
-  .campo-linha { display: flex; gap: 10px; }
-  .campo-linha .campo { flex: 1; }
-  .acoes { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
-  .acoes button { font: inherit; font-weight: 600; padding: 11px 18px; border-radius: 10px; cursor: pointer; }
-  .btn-sec { background: #fff; border: 1px solid var(--borda); color: var(--texto2); }
-  .btn-pri { background: var(--terra); border: none; color: #fff; }
-  .aviso { font-size: 12px; color: var(--texto3); margin-top: 8px; }
+  .campo input, .campo select, .campo textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; }
+  .campo-linha { display: flex; gap: 10px; flex-wrap: wrap; }
+  .campo-linha .campo { flex: 1; min-width: 150px; }
+  .aviso { font-size: 13px; color: var(--terra-esc); margin-top: 8px; min-height: 1em; }
+  .destaque { background: var(--bg); border-left: 3px solid var(--terra); border-radius: 8px; padding: 12px 14px; font-size: 14px; color: var(--texto2); }
+  .nota { font-size: 13px; color: var(--texto3); margin: 12px 0 0; }
+  .rev-qtd { font-size: 14px; color: var(--texto2); margin: 16px 0 0; }
+  @media (max-width: 520px) { .barra-txt strong { font-size: 14px; } .barra .btn { padding: 10px 14px; } }
   .rodape { text-align: center; font-size: 12px; color: var(--texto3); padding: 10px 0 30px; }
 </style>
 </head>
@@ -87,68 +102,92 @@
 
 <header class="topo">
   <img src="icons/logo-white.png" alt="Romero Coquetéis">
-  <h1>Monte a carta de drinks do seu evento</h1>
+  <nav class="passos" id="passos" aria-label="Etapas">
+    <button type="button" class="passo" data-p="1">1. A carta</button>
+    <button type="button" class="passo" data-p="2">2. Personalização</button>
+    <button type="button" class="passo" data-p="3">3. Seleção</button>
+    <button type="button" class="passo" data-p="4">4. Envio</button>
+  </nav>
 </header>
 
 <div class="wrap">
-  <section class="intro" id="intro">
-    <p>Estes são os coquetéis autorais da Romero. Use os filtros de <strong>tipo de evento</strong> e <strong>sabor</strong> para encontrar os que mais combinam com você e escolha seus favoritos.</p>
-    <p>Esta é uma <strong>pré-seleção</strong>: a carta final é fechada junto com a nossa equipe, e tudo pode ser ajustado ao seu gosto.</p>
-    <div class="intro-mais">
-      <h2>O que pode ser personalizado</h2>
-      <ul>
-        <li><strong>Base alcoólica:</strong> o destilado de cada coquetel pode ser trocado. Por exemplo, vodka por gin, rum ou cachaça.</li>
-        <li><strong>Ingredientes:</strong> fazemos trocas como água tônica por água com gás, entre outros ajustes.</li>
-        <li><strong>Copos:</strong> o copo da foto é uma sugestão. Podemos servir em outro modelo.</li>
-        <li><strong>Degustação:</strong> realizamos degustações para você provar e definir a carta com segurança.</li>
-      </ul>
-      <h2>Como funciona</h2>
-      <ol>
-        <li>Filtre por tipo de evento e pelos sabores que você prefere.</li>
-        <li>Toque em <strong>Escolher</strong> nos coquetéis de que gostar.</li>
-        <li>Envie sua seleção pelo WhatsApp.</li>
-        <li>Nossa equipe retorna com a proposta e os próximos passos.</li>
-      </ol>
+
+  <!-- ETAPA 1 — APRESENTAÇÃO -->
+  <section class="etapa" id="etapa-1">
+    <div class="painel">
+      <h1>A carta de coquetéis Romero</h1>
+      <p>Preparamos uma seleção especial de coquetéis clássicos, autorais e Signature, desenvolvidos para proporcionar experiências e combinações de sabores únicas.</p>
+      <p>Este catálogo é um espaço para explorar possibilidades, conhecer nossas criações e encontrar os coquetéis que mais combinam com o seu evento.</p>
+      <p>Se você já recebeu uma proposta da Romero, também pode utilizar este catálogo para avaliar outras opções, substituir algum coquetel ou ajustar a seleção inicial.</p>
+      <div class="nav-etapa"><span></span><button type="button" class="btn btn-pri" data-ir="2">Continuar</button></div>
     </div>
-    <button class="intro-btn" id="intro-btn" type="button">Ler mais</button>
   </section>
 
-  <div class="filtros">
-    <div class="filtros-linha">
-      <select id="f-evento" aria-label="Tipo de evento"><option value="">Todos os eventos</option></select>
-      <input id="f-busca" type="search" placeholder="Buscar coquetel..." aria-label="Buscar coquetel">
+  <!-- ETAPA 2 — PERSONALIZAÇÃO -->
+  <section class="etapa" id="etapa-2">
+    <div class="painel">
+      <h1>Sua carta, do seu jeito</h1>
+      <p>Cada carta pode ser adaptada de acordo com suas preferências e com a proposta do evento.</p>
+      <div class="blocos">
+        <div class="bloco"><h3>Bases alcoólicas</h3><p>Podemos substituir o destilado utilizado em cada coquetel, adaptando as receitas com opções como vodka, gin, whisky ou cachaça, conforme a harmonização.</p></div>
+        <div class="bloco"><h3>Ingredientes e sabores</h3><p>Alguns ingredientes podem ser substituídos ou ajustados. Podemos, por exemplo, trocar água tônica por água com gás e adaptar combinações conforme suas preferências.</p></div>
+        <div class="bloco"><h3>Taças e copos</h3><p>As imagens são referências de apresentação. Podemos utilizar outros modelos de copos e taças, sempre considerando o formato mais adequado para preservar a experiência e as características de cada coquetel.</p></div>
+        <div class="bloco"><h3>Degustação</h3><p>Também oferecemos degustações para conhecer os sabores, experimentar combinações e definir a carta com mais segurança.</p></div>
+      </div>
+      <p class="nota">As personalizações estão sujeitas à avaliação da equipe Romero, considerando a harmonização e a viabilidade de cada receita.</p>
+      <div class="nav-etapa">
+        <button type="button" class="btn btn-sec" data-ir="1">Voltar</button>
+        <button type="button" class="btn btn-pri" data-ir="3">Ver os coquetéis</button>
+      </div>
     </div>
-    <div class="sabores" id="f-sabores"></div>
-  </div>
+  </section>
 
-  <div class="info" id="info">Carregando coquetéis...</div>
-  <main class="grade" id="grade"></main>
+  <!-- ETAPA 3 — SELEÇÃO -->
+  <section class="etapa" id="etapa-3">
+    <h2 class="tit">Monte sua seleção</h2>
+    <p class="sel-intro">Explore as categorias, aplique os filtros de sabor e tipo de evento e selecione os coquetéis que gostaria de incluir na sua carta.</p>
+    <div class="abas" id="abas"></div>
+    <div class="filtros">
+      <div class="filtros-linha">
+        <select id="f-evento" aria-label="Tipo de evento"><option value="">Todos os eventos</option></select>
+        <input id="f-busca" type="search" placeholder="Buscar coquetel..." aria-label="Buscar coquetel">
+      </div>
+      <div class="sabores" id="f-sabores"></div>
+    </div>
+    <div class="info" id="info">Carregando coquetéis...</div>
+    <main class="grade" id="grade"></main>
+  </section>
+
+  <!-- ETAPA 4 — REVISÃO E ENVIO -->
+  <section class="etapa" id="etapa-4">
+    <div class="painel">
+      <h1>Sua seleção está pronta!</h1>
+      <p>Recebemos suas escolhas! Nossa equipe irá avaliar a seleção e entrar em contato para alinhar os detalhes, verificar possíveis personalizações e definir a carta final do seu evento.</p>
+      <p class="destaque">A seleção enviada é uma prévia das suas preferências. Nenhuma escolha é definitiva até a aprovação da carta junto à equipe Romero.</p>
+      <p class="rev-qtd" id="rev-qtd"></p>
+      <ul class="escolhidos" id="lista-escolhidos"></ul>
+      <div class="campo"><label for="c-nome">Seu nome *</label><input id="c-nome" type="text" autocomplete="name"></div>
+      <div class="campo-linha">
+        <div class="campo"><label for="c-evento">Tipo de evento</label><select id="c-evento"><option value="">Selecione</option></select></div>
+        <div class="campo"><label for="c-data">Data do evento</label><input id="c-data" type="date"></div>
+        <div class="campo"><label for="c-conv">Convidados</label><input id="c-conv" type="number" min="1" inputmode="numeric"></div>
+      </div>
+      <div class="campo"><label for="c-obs">Observações (trocas de base, copos, dúvidas...)</label><textarea id="c-obs" rows="3"></textarea></div>
+      <div class="nav-etapa">
+        <button type="button" class="btn btn-sec" data-ir="3">Voltar à seleção</button>
+        <button type="button" class="btn btn-pri" id="btn-enviar">Enviar pelo WhatsApp</button>
+      </div>
+      <div class="aviso" id="aviso-envio"></div>
+    </div>
+  </section>
+
   <div class="rodape">Romero Coquetéis</div>
 </div>
 
 <div class="barra" id="barra">
   <div class="wrap">
-    <span id="barra-txt"></span>
-    <button type="button" id="barra-btn">Ver e enviar</button>
-  </div>
-</div>
-
-<div class="fundo" id="fundo">
-  <div class="janela" role="dialog" aria-modal="true" aria-labelledby="janela-tit">
-    <h3 id="janela-tit">Sua pré-seleção</h3>
-    <ul class="escolhidos" id="lista-escolhidos"></ul>
-    <div class="campo"><label for="c-nome">Seu nome *</label><input id="c-nome" type="text" autocomplete="name"></div>
-    <div class="campo-linha">
-      <div class="campo"><label for="c-evento">Tipo de evento</label><select id="c-evento"><option value="">Selecione</option></select></div>
-      <div class="campo"><label for="c-data">Data do evento</label><input id="c-data" type="date"></div>
-    </div>
-    <div class="campo"><label for="c-conv">Número de convidados</label><input id="c-conv" type="number" min="1" inputmode="numeric"></div>
-    <div class="campo"><label for="c-obs">Observações (trocas de base, copos, dúvidas...)</label><textarea id="c-obs" rows="3"></textarea></div>
-    <div class="acoes">
-      <button type="button" class="btn-sec" id="btn-fechar">Continuar escolhendo</button>
-      <button type="button" class="btn-pri" id="btn-enviar">Enviar pelo WhatsApp</button>
-    </div>
-    <div class="aviso" id="aviso-envio"></div>
+    <span class="barra-txt"><strong id="barra-cont"></strong><span class="barra-aviso" id="barra-aviso"></span></span>
+    <button type="button" class="btn btn-pri" id="barra-btn">Revisar e enviar</button>
   </div>
 </div>
 
@@ -166,27 +205,60 @@ const app = initializeApp({
 }, "vitrine");
 const db = getFirestore(app);
 
+const LIMITE = 8;
 const SABORES = ['Cítrico', 'Adocicado', 'Amargo', 'Frutado', 'Refrescante', 'Herbal', 'Picante', 'Cremoso', 'Forte', 'Sem álcool'];
+// Categoria na ficha (singular) -> nome da aba (plural), na ordem da carta.
+const CATS = [['Clássico', 'Clássicos'], ['Autoral', 'Autorais'], ['Signature', 'Signature']];
 const CHAVE = 'romeroCatalogoSelecao';
 const $ = id => document.getElementById(id);
 const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 let vitrine = { coqueteis: [], whatsapp: '' };
 let saboresSel = [];
+let catSel = '';
+let etapa = 1, etapaMax = 1;
 let escolhidos = [];
 try { escolhidos = JSON.parse(localStorage.getItem(CHAVE) || '[]'); } catch (e) { escolhidos = []; }
-const fotos = {};      // id -> dataURL | null
+const fotos = {};
 const pedidas = {};
 
 function salvarSel() { try { localStorage.setItem(CHAVE, JSON.stringify(escolhidos)); } catch (e) {} }
 
+/* ── Etapas: só avança na ordem; voltar do celular volta uma etapa ── */
+function irPara(n, semHistorico) {
+  if (n > etapaMax + 1) n = etapaMax + 1;
+  if (n === 4 && !escolhidos.length) n = 3;
+  etapa = n;
+  etapaMax = Math.max(etapaMax, n);
+  document.querySelectorAll('.etapa').forEach(el => el.classList.toggle('on', el.id === 'etapa-' + n));
+  document.querySelectorAll('.passo').forEach(b => {
+    const p = +b.dataset.p;
+    b.classList.toggle('atual', p === n);
+    b.classList.toggle('feito', p !== n && p <= etapaMax);
+  });
+  if (n === 4) montarRevisao();
+  renderBarra();
+  if (!semHistorico) history.pushState({ etapa: n }, '', '#etapa' + n);
+  window.scrollTo(0, 0);
+}
+window.addEventListener('popstate', e => irPara((e.state && e.state.etapa) || 1, true));
+document.body.addEventListener('click', e => {
+  const b = e.target.closest('[data-ir]');
+  if (b) irPara(+b.dataset.ir);
+});
+$('passos').onclick = e => {
+  const b = e.target.closest('.passo');
+  if (b && +b.dataset.p <= etapaMax) irPara(+b.dataset.p);
+};
+
+/* ── Fotos (1 documento por foto, carregadas quando o card aparece) ── */
 async function lerFoto(chave) {
   try {
     const s = await getDoc(doc(db, 'dados', chave));
     return s.exists() ? (s.data().valor || null) : null;
   } catch (e) { return null; }
 }
-
 async function carregarFoto(c) {
   if (pedidas[c.id]) return;
   pedidas[c.id] = true;
@@ -196,7 +268,6 @@ async function carregarFoto(c) {
   const box = document.querySelector('.card[data-id="' + CSS.escape(c.id) + '"] .foto');
   if (box) box.innerHTML = src ? '<img alt="" src="' + src + '">' : 'sem foto';
 }
-
 const observer = 'IntersectionObserver' in window ? new IntersectionObserver(ents => {
   ents.forEach(en => {
     if (!en.isIntersecting) return;
@@ -206,32 +277,36 @@ const observer = 'IntersectionObserver' in window ? new IntersectionObserver(ent
   });
 }, { rootMargin: '300px' }) : null;
 
-function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
-
+/* ── Seleção ── */
 function render() {
   const ev = $('f-evento').value;
   const busca = norm($('f-busca').value).trim();
   const lista = vitrine.coqueteis.filter(c => {
+    if (catSel && c.categoria !== catSel) return false;
     if (ev && (c.eventos || []).indexOf(ev) === -1) return false;
     if (saboresSel.length && !saboresSel.some(s => (c.sabores || []).indexOf(s) !== -1)) return false;
     if (busca && norm(c.nome + ' ' + c.descricao).indexOf(busca) === -1) return false;
     return true;
   });
   $('info').textContent = lista.length + (lista.length === 1 ? ' coquetel' : ' coquetéis') +
-    (ev || saboresSel.length || busca ? ' com esses filtros' : '');
+    (catSel || ev || saboresSel.length || busca ? ' com esses filtros' : '');
+  const cheio = escolhidos.length >= LIMITE;
   if (observer) observer.disconnect();
   $('grade').innerHTML = lista.length ? lista.map(c => {
     const sel = escolhidos.indexOf(c.nome) !== -1;
     const f = fotos[c.id];
+    const rotCat = (CATS.find(x => x[0] === c.categoria) || [])[0] || '';
     return '<article class="card' + (sel ? ' escolhido' : '') + '" data-id="' + esc(c.id) + '">' +
       '<div class="foto">' + (f ? '<img alt="" src="' + f + '">' : (f === null ? 'sem foto' : '')) + '</div>' +
       '<div class="card-corpo">' +
-        '<h2 class="nome">' + esc(c.nome) + '</h2>' +
+        (rotCat ? '<div class="cat">' + esc(rotCat) + '</div>' : '') +
+        '<h3 class="nome">' + esc(c.nome) + '</h3>' +
         ((c.sabores || []).length ? '<div class="tags">' + esc(c.sabores.join(' · ')) + '</div>' : '') +
         '<p class="desc">' + esc(c.descricao) + '</p>' +
-        '<button type="button" class="btn-escolher" data-nome="' + esc(c.nome) + '">' + (sel ? 'Escolhido' : 'Escolher') + '</button>' +
+        '<button type="button" class="btn-escolher" data-nome="' + esc(c.nome) + '"' + (!sel && cheio ? ' disabled' : '') + '>' +
+          (sel ? 'Selecionado' : (cheio ? 'Limite de ' + LIMITE + ' atingido' : 'Selecionar')) + '</button>' +
       '</div></article>';
-  }).join('') : '<div class="vazio">Nenhum coquetel com esses filtros. Tente outro sabor ou evento.</div>';
+  }).join('') : '<div class="vazio">Nenhum coquetel com esses filtros. Tente outra categoria, sabor ou evento.</div>';
   document.querySelectorAll('.card').forEach(el => {
     if (fotos[el.dataset.id] !== undefined) return;
     if (observer) observer.observe(el); else { const c = vitrine.coqueteis.find(x => x.id === el.dataset.id); if (c) carregarFoto(c); }
@@ -241,20 +316,35 @@ function render() {
 
 function renderBarra() {
   const n = escolhidos.length;
-  $('barra').classList.toggle('on', n > 0);
-  $('barra-txt').textContent = n + (n === 1 ? ' coquetel escolhido' : ' coquetéis escolhidos');
+  $('barra').classList.toggle('on', etapa === 3);
+  $('barra-cont').textContent = n + ' de ' + LIMITE + ' coquetéis selecionados';
+  $('barra-aviso').textContent = msgQtd(n);
+  $('barra-btn').disabled = !n;
+}
+
+// Recomendação da Romero: carta de 6 a 8 coquetéis.
+function msgQtd(n) {
+  if (!n) return 'A Romero recomenda uma carta de 6 a 8 coquetéis.';
+  if (n >= LIMITE) return 'Você atingiu o limite de 8 coquetéis. Para escolher outro, remova uma das opções anteriores.';
+  if (n >= 6) return 'Ótima seleção! Você está dentro da quantidade que recomendamos para seu evento.';
+  return 'Você já pode enviar sua seleção, mas recomendamos escolher pelo menos 6 opções para ter uma carta mais variada.';
 }
 
 function alternar(nome) {
   const i = escolhidos.indexOf(nome);
-  if (i === -1) escolhidos.push(nome); else escolhidos.splice(i, 1);
+  if (i === -1) { if (escolhidos.length >= LIMITE) return; escolhidos.push(nome); }
+  else escolhidos.splice(i, 1);
   salvarSel();
   render();
 }
 
 function montarFiltros() {
-  const evs = {}, sabs = {};
-  vitrine.coqueteis.forEach(c => { (c.eventos || []).forEach(e => evs[e] = 1); (c.sabores || []).forEach(s => sabs[s] = 1); });
+  const evs = {}, sabs = {}, cats = {};
+  vitrine.coqueteis.forEach(c => {
+    (c.eventos || []).forEach(e => evs[e] = 1);
+    (c.sabores || []).forEach(s => sabs[s] = 1);
+    if (c.categoria) cats[c.categoria] = 1;
+  });
   const nomesEv = Object.keys(evs).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const opts = nomesEv.map(e => '<option value="' + esc(e) + '">' + esc(e) + '</option>').join('');
   $('f-evento').innerHTML = '<option value="">Todos os eventos</option>' + opts;
@@ -262,6 +352,10 @@ function montarFiltros() {
   $('f-evento').style.display = nomesEv.length ? '' : 'none';
   const listaSab = SABORES.filter(s => sabs[s]).concat(Object.keys(sabs).filter(s => SABORES.indexOf(s) === -1));
   $('f-sabores').innerHTML = listaSab.map(s => '<button type="button" class="sabor" data-s="' + esc(s) + '">' + esc(s) + '</button>').join('');
+  const abas = CATS.filter(c => cats[c[0]]);
+  $('abas').innerHTML = abas.length
+    ? '<button type="button" class="aba ativo" data-c="">Todos</button>' + abas.map(c => '<button type="button" class="aba" data-c="' + esc(c[0]) + '">' + esc(c[1]) + '</button>').join('')
+    : '';
   const q = new URLSearchParams(location.search);
   const evQ = q.get('evento');
   if (evQ) {
@@ -271,15 +365,15 @@ function montarFiltros() {
   if (q.get('nome')) $('c-nome').value = q.get('nome');
 }
 
-function abrirJanela() {
+/* ── Revisão e envio ── */
+function montarRevisao() {
   $('lista-escolhidos').innerHTML = escolhidos.map((n, i) =>
-    '<li><span>' + (i + 1) + '. ' + esc(n) + '</span><button type="button" data-tirar="' + esc(n) + '">tirar</button></li>').join('');
+    '<li><span>' + (i + 1) + '. ' + esc(n) + '</span><button type="button" data-tirar="' + esc(n) + '">remover</button></li>').join('');
+  $('rev-qtd').innerHTML = '<strong>' + escolhidos.length + ' de ' + LIMITE + ' coquetéis selecionados.</strong> ' + esc(msgQtd(escolhidos.length));
   if (!$('c-evento').value && $('f-evento').value) $('c-evento').value = $('f-evento').value;
   $('btn-enviar').textContent = vitrine.whatsapp ? 'Enviar pelo WhatsApp' : 'Copiar seleção';
-  $('aviso-envio').textContent = vitrine.whatsapp ? 'Abre o WhatsApp com a mensagem pronta. É só enviar.' : '';
-  $('fundo').classList.add('on');
+  $('aviso-envio').textContent = '';
 }
-function fecharJanela() { $('fundo').classList.remove('on'); }
 
 function textoMensagem() {
   const nome = $('c-nome').value.trim();
@@ -292,26 +386,23 @@ function textoMensagem() {
   return 'Olá, Romero! Fiz minha pré-seleção no catálogo de coquetéis.\n\n' +
     'Nome: ' + nome + '\n' +
     (linhaEv ? 'Evento: ' + linhaEv + '\n' : '') +
-    '\nCoquetéis escolhidos (' + escolhidos.length + '):\n' +
+    '\nCoquetéis selecionados (' + escolhidos.length + '):\n' +
     escolhidos.map((n, i) => (i + 1) + '. ' + n).join('\n') +
     (obs ? '\n\nObservações: ' + obs : '');
 }
 
 function enviar() {
-  if (!escolhidos.length) { $('aviso-envio').textContent = 'Escolha pelo menos um coquetel.'; return; }
+  if (!escolhidos.length) { irPara(3); return; }
   if (!$('c-nome').value.trim()) { $('aviso-envio').textContent = 'Preencha seu nome.'; $('c-nome').focus(); return; }
   const txt = textoMensagem();
   if (vitrine.whatsapp) {
     window.open('https://wa.me/' + vitrine.whatsapp + '?text=' + encodeURIComponent(txt), '_blank');
+    $('aviso-envio').textContent = 'Abrimos o WhatsApp com a sua seleção. É só tocar em enviar.';
   } else if (navigator.clipboard) {
     navigator.clipboard.writeText(txt).then(() => { $('aviso-envio').textContent = 'Seleção copiada. Cole na conversa com a nossa equipe.'; });
   }
 }
 
-$('intro-btn').onclick = () => {
-  const ab = $('intro').classList.toggle('aberta');
-  $('intro-btn').textContent = ab ? 'Ler menos' : 'Ler mais';
-};
 $('f-evento').onchange = render;
 $('f-busca').oninput = render;
 $('f-sabores').onclick = e => {
@@ -321,16 +412,23 @@ $('f-sabores').onclick = e => {
   b.classList.toggle('ativo', i === -1);
   render();
 };
-$('grade').onclick = e => { const b = e.target.closest('.btn-escolher'); if (b) alternar(b.dataset.nome); };
-$('barra-btn').onclick = abrirJanela;
-$('btn-fechar').onclick = fecharJanela;
-$('fundo').onclick = e => { if (e.target === $('fundo')) fecharJanela(); };
+$('abas').onclick = e => {
+  const b = e.target.closest('.aba'); if (!b) return;
+  catSel = b.dataset.c || '';
+  document.querySelectorAll('.aba').forEach(x => x.classList.toggle('ativo', x === b));
+  render();
+};
+$('grade').onclick = e => { const b = e.target.closest('.btn-escolher'); if (b && !b.disabled) alternar(b.dataset.nome); };
+$('barra-btn').onclick = () => irPara(4);
 $('lista-escolhidos').onclick = e => {
   const b = e.target.closest('[data-tirar]'); if (!b) return;
   alternar(b.dataset.tirar);
-  if (!escolhidos.length) fecharJanela(); else abrirJanela();
+  if (!escolhidos.length) irPara(3); else montarRevisao();
 };
 $('btn-enviar').onclick = enviar;
+
+irPara(1, true);
+history.replaceState({ etapa: 1 }, '', location.pathname + location.search);
 
 (async function iniciar() {
   try {
@@ -342,9 +440,9 @@ $('btn-enviar').onclick = enviar;
     $('info').textContent = 'O catálogo não está disponível agora. Tente novamente em alguns minutos.';
     return;
   }
-  // Escolha salva de um coquetel que saiu do catálogo some da lista.
+  // Escolha salva de um coquetel que saiu do catálogo some; nunca passa do limite.
   const nomes = vitrine.coqueteis.map(c => c.nome);
-  escolhidos = escolhidos.filter(n => nomes.indexOf(n) !== -1);
+  escolhidos = escolhidos.filter(n => nomes.indexOf(n) !== -1).slice(0, LIMITE);
   salvarSel();
   montarFiltros();
   render();

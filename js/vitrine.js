@@ -24,6 +24,7 @@ function _vitrineMontar(whatsapp) {
       descricao: String(f.descricaoCatalogo || f.descricao || '').trim(),
       sabores: (f.sabores || []).slice(),
       eventos: (f.eventos || []).slice(),
+      categoria: f.categoriaCarta || '',
       copoFotoId: (f.copo && !(f.fotosExtras || []).length && copos[String(f.copo).toUpperCase()]) || '',
     };
   }).sort(function(a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });

@@ -695,6 +695,7 @@ function rFichas() {
       '<select class="inp" id="fichas-f-pend" onchange="_fichasFiltroMudou()" style="width:auto;min-width:170px">' +
         [['','Sem filtro de pendência'],['revisar','Sabor/eventos a revisar (' + nRevisar + ')'],['medidas','Sem medidas'],['desc','Sem descrição (proposta)'],['cat','Sem descrição do catálogo'],['preparo','Sem modo de preparo']].map(function(o){ return '<option value="' + o[0] + '"' + (ff.pend===o[0]?' selected':'') + '>' + o[1] + '</option>'; }).join('') +
       '</select>' +
+      '<select class="inp" id="fichas-f-catcarta" onchange="_fichasFiltroMudou()" style="width:auto;min-width:150px">' + '<option value="">Todas as categorias</option>' + FICHA_CATS_CARTA.map(function(c){ return '<option value="' + _escA(c) + '"' + (ff.catCarta===c?' selected':'') + '>' + _escA(c) + '</option>'; }).join('') + '<option value="__sem"' + (ff.catCarta==='__sem'?' selected':'') + '>Sem categoria</option></select>' +
       '<select class="inp" id="fichas-f-sabor" onchange="_fichasFiltroMudou()" style="width:auto;min-width:140px">' + '<option value="">Todos os sabores</option>' + FICHA_SABORES.filter(function(s){ return _sabUsados[s]; }).map(function(s){ return '<option value="' + _escA(s) + '"' + (ff.sabor===s?' selected':'') + '>' + _escA(s) + '</option>'; }).join('') + '</select>' +
       '<select class="inp" id="fichas-f-evento" onchange="_fichasFiltroMudou()" style="width:auto;min-width:140px">' + _opts(_evUsados, ff.evento, 'Todos os eventos') + '</select>' +
       '<select class="inp" id="fichas-f-ordem" onchange="_fichasFiltroMudou(true)" style="width:auto;min-width:140px">' +
@@ -733,7 +734,7 @@ function rFichas() {
     if (!String(f.modoPreparo||'').trim()) pend.push('preparo');
     if (f.classifRevisar) pend.push('revisar');
     return '<div class="ficha-card sec" data-busca="' + busca.replace(/"/g,'&quot;') + '" data-itens="' + itensBusca.replace(/"/g,'&quot;') + '"' +
-      ' data-pausado="' + (f.pausado ? '1' : '') + '" data-copo="' + _escA(_fichaCopoNome(f)) + '" data-metodo="' + _escA(String(f.metodo||'').trim().toUpperCase()) + '" data-pend="' + pend.join(' ') + '" data-sabores="' + _escA((f.sabores||[]).join('|')) + '" data-eventos="' + _escA((f.eventos||[]).join('|')) + '" style="margin-bottom:10px">' +
+      ' data-pausado="' + (f.pausado ? '1' : '') + '" data-copo="' + _escA(_fichaCopoNome(f)) + '" data-metodo="' + _escA(String(f.metodo||'').trim().toUpperCase()) + '" data-pend="' + pend.join(' ') + '" data-catcarta="' + _escA(f.categoriaCarta||'') + '" data-sabores="' + _escA((f.sabores||[]).join('|')) + '" data-eventos="' + _escA((f.eventos||[]).join('|')) + '" style="margin-bottom:10px">' +
       '<div class="sec-head" style="display:flex;align-items:center;gap:10px">' +
         '<span class="sec-title">🍹 ' + f.nome + '</span>' +
         (f.variantes ? '<span style="color:var(--text3);font-size:11px">' + f.variantes + '</span>' : '') +
@@ -768,6 +769,8 @@ function rFichas() {
 // Ficha que nunca foi classificada (f.sabores === undefined) ganha uma
 // sugestão automática pelos ingredientes/descrição e fica com
 // classifRevisar = true até ser salva no formulário.
+// Categoria da carta (12-28): separa as abas do catálogo do cliente.
+var FICHA_CATS_CARTA = ['Clássico', 'Autoral', 'Signature'];
 var FICHA_SABORES = ['Cítrico', 'Adocicado', 'Amargo', 'Frutado', 'Refrescante', 'Herbal', 'Picante', 'Cremoso', 'Forte', 'Sem álcool'];
 var _FICHA_SABOR_REGRAS = {
   'Cítrico':     /lim[ao]o|limonada|laranja|tangerina|siciliano|\blima\b|grapefruit|toranja|yuzu|maracuja|bergamota|citric/,
@@ -821,6 +824,11 @@ function _fichaClassifFormHTML(f) {
   var chip = function(cls, v, marcado){ return '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;background:var(--bg3);padding:4px 10px;border-radius:999px;border:1px solid var(--border2)"><input type="checkbox" class="' + cls + '" value="' + esc(v) + '"' + (marcado ? ' checked' : '') + ' style="accent-color:var(--blue)">' + esc(v) + '</label>'; };
   return '<div style="grid-column:1/-1;padding:10px 12px;border:1px solid var(--border2);border-radius:var(--radius)' + (f.classifRevisar ? ';border-color:var(--amber)' : '') + '">' +
     (f.classifRevisar ? '<div style="font-size:11px;color:var(--amber);margin-bottom:8px">Sabor e eventos foram sugeridos pelo sistema. Confira e salve a ficha para tirar o aviso REVISAR.</div>' : '') +
+    '<div class="lbl" style="margin-bottom:6px">Categoria na carta (Catálogo do cliente)</div>' +
+    '<select class="inp" id="fc-cat-carta" style="width:auto;min-width:200px;margin-bottom:12px">' +
+      '<option value="">— sem categoria —</option>' +
+      FICHA_CATS_CARTA.map(function(c){ return '<option value="' + esc(c) + '"' + (f.categoriaCarta === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') +
+    '</select>' +
     '<div class="lbl" style="margin-bottom:6px">Perfil de sabor (filtro do Catálogo)</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">' + FICHA_SABORES.map(function(s){ return chip('fc-sabor', s, sab.indexOf(s) !== -1); }).join('') + '</div>' +
     '<div class="lbl" style="margin-bottom:6px">Eventos em que costuma entrar (Cadastro de Tipos de Evento)</div>' +
@@ -829,9 +837,10 @@ function _fichaClassifFormHTML(f) {
 }
 function _fichaClassifResumoHTML(f) {
   var sab = f.sabores || [], ev = f.eventos || [];
-  if (!sab.length && !ev.length) return '';
+  if (!sab.length && !ev.length && !f.categoriaCarta) return '';
   var esc = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
   return '<div style="padding:6px 16px 0;font-size:11px;color:var(--text2)">' +
+    (f.categoriaCarta ? '<span style="color:var(--text3);font-weight:600">CARTA:</span> ' + esc(f.categoriaCarta) + ' &nbsp;·&nbsp; ' : '') +
     (sab.length ? '<span style="color:var(--text3);font-weight:600">SABOR:</span> ' + esc(sab.join(', ')) : '') +
     (sab.length && ev.length ? ' &nbsp;·&nbsp; ' : '') +
     (ev.length ? '<span style="color:var(--text3);font-weight:600">EVENTOS:</span> ' + esc(ev.join(', ')) : '') +
@@ -851,7 +860,7 @@ function _fichasFiltroMudou(redesenhar) {
   var v = function(id){ var el = document.getElementById(id); return el ? el.value : ''; };
   ff.sit = v('fichas-f-sit') || 'ativas'; ff.copo = v('fichas-f-copo'); ff.metodo = v('fichas-f-metodo');
   ff.pend = v('fichas-f-pend'); ff.ordem = v('fichas-f-ordem') || 'az';
-  ff.sabor = v('fichas-f-sabor'); ff.evento = v('fichas-f-evento');
+  ff.sabor = v('fichas-f-sabor'); ff.evento = v('fichas-f-evento'); ff.catCarta = v('fichas-f-catcarta');
   if (redesenhar) rFichas(); else filtrarFichas();
 }
 
@@ -887,7 +896,7 @@ function filtrarFichas() {
   var termoI = _fichaBuscaNorm(elI ? elI.value : '').trim().replace(/\s+/g,' ');
   var palI = termoI.split(/[^a-z0-9]+/).filter(Boolean);
   var ff = window._fichasFiltro || {};
-  var temFiltro = (ff.sit && ff.sit !== 'ativas') || ff.copo || ff.metodo || ff.pend || ff.sabor || ff.evento;
+  var temFiltro = (ff.sit && ff.sit !== 'ativas') || ff.copo || ff.metodo || ff.pend || ff.sabor || ff.evento || ff.catCarta;
   var total = 0, vis = 0;
   document.querySelectorAll('#fichas-body .ficha-card').forEach(function(card) {
     total++;
@@ -898,6 +907,7 @@ function filtrarFichas() {
     if (ok && ff.sit === 'pausadas' && !paus) ok = false;
     if (ok && ff.copo) ok = ff.copo === '__sem' ? !card.dataset.copo : card.dataset.copo === ff.copo;
     if (ok && ff.metodo) ok = card.dataset.metodo === ff.metodo;
+    if (ok && ff.catCarta) ok = ff.catCarta === '__sem' ? !card.dataset.catcarta : card.dataset.catcarta === ff.catCarta;
     if (ok && ff.sabor) ok = ('|' + (card.dataset.sabores || '') + '|').indexOf('|' + ff.sabor + '|') !== -1;
     if (ok && ff.evento) ok = ('|' + (card.dataset.eventos || '') + '|').indexOf('|' + ff.evento + '|') !== -1;
     if (ok && ff.pend) ok = (' ' + (card.dataset.pend || '') + ' ').indexOf(' ' + ff.pend + ' ') !== -1;
@@ -920,7 +930,7 @@ function filtrarFichas() {
 
 function limparBuscaFichas() {
   ['fichas-busca','fichas-busca-insumo'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
-  window._fichasFiltro = { sit: 'ativas', copo: '', metodo: '', pend: '', sabor: '', evento: '', ordem: (window._fichasFiltro || {}).ordem || 'az', buscaC: '', buscaI: '' };
+  window._fichasFiltro = { sit: 'ativas', copo: '', metodo: '', pend: '', sabor: '', evento: '', catCarta: '', ordem: (window._fichasFiltro || {}).ordem || 'az', buscaC: '', buscaI: '' };
   rFichas();
 }
 
@@ -1199,6 +1209,7 @@ function salvarFicha(idExistente) {
   var pausado = !!document.getElementById('fc-pausado')?.checked;
   var sabores = [].slice.call(document.querySelectorAll('.fc-sabor:checked')).map(function(el){ return el.value; });
   var eventos = [].slice.call(document.querySelectorAll('.fc-evento:checked')).map(function(el){ return el.value; });
+  var categoriaCarta = document.getElementById('fc-cat-carta')?.value || '';
   var metodo = (document.getElementById('fc-metodo')?.value||'').trim().toUpperCase();
   var modoPreparo = (document.getElementById('fc-modo-preparo')?.value||'').trim();
   var finalizacao = (document.getElementById('fc-finalizacao')?.value||'').trim();
@@ -1250,7 +1261,7 @@ function salvarFicha(idExistente) {
     id: idFicha, nome: nome, variantes: variantes,
     copo: copoNome, copoId: '',
     pausado: pausado,
-    sabores: sabores, eventos: eventos,
+    sabores: sabores, eventos: eventos, categoriaCarta: categoriaCarta,
     descricao: descricao, descricaoCatalogo: descricaoCatalogo, metodo: metodo, modoPreparo: modoPreparo, finalizacao: finalizacao,
     itens: itens,
     criadoEm: _fichaAnt.criadoEm || new Date().toISOString(),
