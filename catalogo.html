@@ -436,7 +436,7 @@ function montarRevisao() {
 function textoMensagem() {
   const obs = $('c-obs').value.trim();
   return 'Olá, Romero! Fiz minha pré-seleção no catálogo de coquetéis.\n\n' +
-    'Coquetéis selecionados (' + escolhidos.length + '):\n' +
+    'Coquetéis selecionados:\n' +
     escolhidos.map((n, i) => (i + 1) + '. ' + n).join('\n') +
     (obs ? '\n\nObservações: ' + obs : '');
 }
