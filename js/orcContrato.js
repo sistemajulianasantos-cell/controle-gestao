@@ -142,8 +142,10 @@ function orcAbrirAtualizarContrato(orcId) {
   set('morc-endereco', c.endereco);
   set('morc-endereco-evento', c.enderecoEvento || c.local);
   set('morc-evento-frase', c.eventoFrase);
-  set('morc-cerimonia', c.cerimonia);
+  // Casamento já gravado sem cerimônia = escolheu "Sem cerimônia" (12-29).
+  set('morc-cerimonia', c.cerimonia || 'nenhuma');
   set('morc-cerimonia-hora', c.cerimoniaHora);
+  _orcContratoCerimoniaMudou();
   set('morc-hora', c.hrInicio);
   set('morc-duracao', c.duracaoHoras ? String(c.duracaoHoras).replace('.', ',') : '');
   set('morc-modulos', c.modulos, true);
@@ -433,9 +435,9 @@ function _orcContratoRender(orc, cfgPlano) {
       '<div style="grid-column:1/-1"><label class="lbl">Endereço do evento *</label><input id="morc-endereco-evento" class="inp" type="text" placeholder="Como deve sair no contrato (ex: Clube do Ipê: Alameda do Ipê Amarelo, 1040…)" style="' + campo + '"></div>' +
       // Casamento: cerimônia na igreja ou no local da festa ({{CERIMONIA_NO_LOCAL}}, 12-10).
       (_orcContratoEhCasamento(orc)
-        ? '<div><label class="lbl">Cerimônia *</label><select id="morc-cerimonia" class="inp" style="' + campo + '">' +
-            '<option value="">Escolha…</option><option value="local">No local do evento</option><option value="igreja">Na igreja</option></select></div>' +
-            '<div><label class="lbl">Horário da cerimônia *</label><input id="morc-cerimonia-hora" class="inp" type="time" style="' + campo + '"></div>'
+        ? '<div><label class="lbl">Cerimônia *</label><select id="morc-cerimonia" class="inp" onchange="_orcContratoCerimoniaMudou()" style="' + campo + '">' +
+            '<option value="">Escolha…</option><option value="local">No local do evento</option><option value="igreja">Na igreja</option><option value="nenhuma">Sem cerimônia</option></select></div>' +
+            '<div id="morc-cerimonia-hora-box"><label class="lbl">Horário da cerimônia *</label><input id="morc-cerimonia-hora" class="inp" type="time" style="' + campo + '"></div>'
         : '') +
       '<div><label class="lbl">Horário de início da festa *</label><input id="morc-hora" class="inp" type="time" oninput="_orcContratoHoraFim()" onchange="_orcContratoHoraFim()" style="' + campo + '"></div>' +
       '<div><label class="lbl">Duração do bar (horas) *</label><input id="morc-duracao" class="inp" type="text" inputmode="decimal" oninput="_orcContratoHoraFim()" value="' + esc(_orcContratoDuracaoSugerida(orc)) + '" style="' + campo + '"></div>' +
@@ -564,6 +566,14 @@ function _orcContratoBebidasMudou() {
     : '<span style="color:var(--red)">Nenhum modelo "' + m.rotulo + '" importado — importe na lista de Orçamentos antes de gerar.</span>';
 }
 
+// "Sem cerimônia" (12-29): esconde o horário, que deixa de ser obrigatório.
+function _orcContratoCerimoniaMudou() {
+  var sel = document.getElementById('morc-cerimonia');
+  var box = document.getElementById('morc-cerimonia-hora-box');
+  if (!sel || !box) return;
+  box.style.visibility = sel.value === 'nenhuma' ? 'hidden' : '';
+}
+
 // Lê pacote + desconto da janela → { pacote, bruto, desconto, final, tipo, qtd }.
 function _orcContratoLerValores() {
   var orc = (D.orcamentos || []).find(function(o) { return o.id === _orcContratoId; });
@@ -574,9 +584,11 @@ function _orcContratoLerValores() {
   var txt = ((document.getElementById('morc-desc') || {}).value || '').trim();
   var qtd = txt ? parseValorBR(txt) : 0;
   var v = _orcContratoAplicarDesconto(bruto, tipo, qtd);
-  // Atualizando contrato: o valor novo pode passar do pacote calculado
-  // (negociou a mais) — vale o que ela digitou, sem desconto.
-  if (_orcContratoAtualizando && tipo === 'final' && qtd > bruto) v = { bruto: qtd, desconto: 0, final: Math.round(qtd * 100) / 100 };
+  // Valor fechado acima do pacote calculado (negociou a mais) — vale o que
+  // ela digitou, sem desconto (12-29: também no Gerar, antes só no Atualizar).
+  var calculado = bruto;
+  if (tipo === 'final' && qtd > bruto) v = { bruto: qtd, desconto: 0, final: Math.round(qtd * 100) / 100 };
+  v.calculado = calculado;
   v.pacote = pacote; v.tipo = tipo; v.qtd = qtd; v.convidados = orc ? Number(orc.convidados) || 0 : 0;
   return v;
 }
@@ -592,7 +604,8 @@ function _orcContratoAtualizarTotal() {
   el.innerHTML = (v.desconto ? fR(v.bruto) + ' − ' + fR(v.desconto) + ' = ' : '') +
     '<span style="font-family:var(--mono);font-size:15px;font-weight:600;color:var(--text)">' + fR(v.final) + '</span>' +
     '<div style="font-size:10px">valor final do contrato' + porPessoa +
-      (v.desconto && v.bruto ? ' · desconto de ' + (v.desconto / v.bruto * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '') + '</div>';
+      (v.desconto && v.bruto ? ' · desconto de ' + (v.desconto / v.bruto * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '') +
+      (v.calculado && v.final > v.calculado + 0.004 ? ' · acima do pacote calculado (' + fR(v.calculado) + ')' : '') + '</div>';
 }
 
 // Restante = 7 dias antes do evento ("80% até 7 dias antes do evento", da
@@ -650,14 +663,15 @@ function orcConfirmarGerarContrato() {
     equipeTexto: val('morc-equipe'),
     coqueteis: val('morc-coqueteis'),
     destilados: _orcContratoBebidasSel() === 'cliente' ? '' : val('morc-destilados'),
-    cerimonia: val('morc-cerimonia'),
-    cerimoniaHora: val('morc-cerimonia-hora'),
+    cerimonia: val('morc-cerimonia') === 'nenhuma' ? '' : val('morc-cerimonia'),
+    cerimoniaHora: val('morc-cerimonia') === 'nenhuma' ? '' : val('morc-cerimonia-hora'),
     coposTexto: val('morc-copos'),
     consignadasTexto: _orcContratoBebidasSel() === 'consignadas' ? val('morc-consig') : '',
   };
   var faltam = [];
-  if (document.getElementById('morc-cerimonia') && !dados.cerimonia) faltam.push('cerimônia (na igreja ou no local)');
-  if (document.getElementById('morc-cerimonia-hora') && !dados.cerimoniaHora) faltam.push('horário da cerimônia');
+  var cerSel = val('morc-cerimonia');
+  if (document.getElementById('morc-cerimonia') && !cerSel) faltam.push('cerimônia (na igreja, no local ou sem cerimônia)');
+  if (document.getElementById('morc-cerimonia-hora') && cerSel && cerSel !== 'nenhuma' && !dados.cerimoniaHora) faltam.push('horário da cerimônia');
   if (!dados.pacote) faltam.push('pacote fechado');
   else if (!dados.bebidasPor) faltam.push('bebidas (cliente/consignadas/Romero)');
   if (!dados.nome) faltam.push('nome completo');
@@ -675,7 +689,7 @@ function orcConfirmarGerarContrato() {
   if (digitos !== 11 && digitos !== 14) { alert2('CPF deve ter 11 dígitos e CNPJ 14.', 'error'); return; }
   if (!_contratoModelo(dados.bebidasPor)) { alert2('Importe o modelo "' + _contratoModeloInfo(dados.bebidasPor).rotulo + '" na lista de Orçamentos antes de gerar.', 'error'); return; }
 
-  if (!(vals.bruto > 0)) { alert2('Este orçamento está sem valor calculado para o pacote escolhido — confira a Calculadora antes de gerar o contrato.', 'error'); return; }
+  if (!(vals.calculado > 0)) { alert2('Este orçamento está sem valor calculado para o pacote escolhido — confira a Calculadora antes de gerar o contrato.', 'error'); return; }
   if (vals.tipo === 'final' && vals.qtd > vals.bruto) { alert2('O valor fechado (' + fR(vals.qtd) + ') está acima do valor do pacote (' + fR(vals.bruto) + ').', 'error'); return; }
   if (!(vals.final > 0)) { alert2('O desconto não pode ser igual ou maior que o valor do pacote.', 'error'); return; }
   if (vals.tipo === '%' && vals.qtd > 100) { alert2('Desconto em % não pode passar de 100.', 'error'); return; }
