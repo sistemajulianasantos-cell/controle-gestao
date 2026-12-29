@@ -70,6 +70,7 @@
   .sabor { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--borda); background: #fff; color: var(--texto2); cursor: pointer; }
   .sabor.ativo { background: var(--terra); border-color: var(--terra); color: #fff; }
   .info { font-size: 13px; color: var(--texto3); margin: 4px 0 12px; }
+  .info:empty { display: none; }
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; padding-bottom: 110px; }
   .card { background: var(--card); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; border: 2px solid transparent; transition: border-color .15s; }
   .card.escolhido { border-color: var(--terra); }
@@ -347,8 +348,7 @@ function render() {
     if (busca && norm(c.nome + ' ' + c.descricao).indexOf(busca) === -1) return false;
     return true;
   });
-  $('info').textContent = lista.length + (lista.length === 1 ? ' coquetel' : ' coquetéis') +
-    (catSel || ev || saboresSel.length || busca ? ' com esses filtros' : '');
+  $('info').textContent = ''; // sem contagem de coquetéis para o cliente (12-28)
   const cheio = escolhidos.length >= LIMITE;
   if (observer) observer.disconnect();
   $('grade').innerHTML = lista.length ? lista.map(c => {
