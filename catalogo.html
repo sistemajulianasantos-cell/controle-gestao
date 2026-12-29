@@ -23,7 +23,15 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--texto); font-size: 15px; line-height: 1.55; }
-  .topo { background: var(--verde); color: #fff; padding: 18px 20px 16px; text-align: center; }
+  /* Identidade visual (12-28): ilustrações da Romero (icons/padrao-romero.png,
+     linhas pretas em fundo transparente) como textura — clara no topo verde,
+     quase invisível no fundo bege. */
+  body::before { content: ''; position: fixed; inset: 0; background: url(icons/padrao-romero.png) repeat; background-size: 560px auto; opacity: .045; pointer-events: none; z-index: 0; }
+  .topo, .wrap { position: relative; z-index: 1; }
+  .topo { background: var(--verde); color: #fff; padding: 26px 20px 22px; text-align: center; overflow: hidden; }
+  .topo::before { content: ''; position: absolute; inset: 0; background: url(icons/padrao-romero.png) repeat center; background-size: 520px auto; filter: invert(1); opacity: .14; pointer-events: none; }
+  .topo > * { position: relative; }
+  .etapa-hero .painel { border-top: 4px solid var(--terra); }
   .topo img { height: 64px; }
   .passos { display: flex; justify-content: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
   .passo { font-size: 12px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); color: rgba(255,255,255,.65); background: none; font-family: inherit; }
@@ -113,7 +121,7 @@
 <div class="wrap">
 
   <!-- ETAPA 1 — APRESENTAÇÃO -->
-  <section class="etapa" id="etapa-1">
+  <section class="etapa etapa-hero" id="etapa-1">
     <div class="painel">
       <h1>A carta de coquetéis Romero</h1>
       <p>Uma seleção especial de coquetéis clássicos e autorais, cuidadosamente escolhidos e desenvolvidos para proporcionar experiências únicas e combinações surpreendentes de sabores.</p>
@@ -125,7 +133,7 @@
   </section>
 
   <!-- ETAPA 2 — PERSONALIZAÇÃO -->
-  <section class="etapa" id="etapa-2">
+  <section class="etapa etapa-hero" id="etapa-2">
     <div class="painel">
       <h1>Sua carta, do seu jeito</h1>
       <p>Cada carta pode ser adaptada de acordo com suas preferências e com a proposta do evento.</p>
