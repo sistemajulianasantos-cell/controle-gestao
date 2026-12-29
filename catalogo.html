@@ -14,7 +14,7 @@
   dados/fichaFoto_* e dados/insumoFoto_* (liberadas nas regras do Firebase).
   Não grava nada: a seleção volta para a Romero por WhatsApp.
   4 etapas em sequência (apresentação, personalização, seleção, envio);
-  limite de 8 coquetéis. Parâmetros opcionais: ?evento=Casamento&nome=Ana
+  limite de 8 coquetéis. Parâmetro opcional: ?evento=Casamento
 -->
 <style>
   :root {
@@ -194,13 +194,7 @@
       <p class="destaque">A seleção enviada é uma prévia das suas preferências. Nenhuma escolha é definitiva até a aprovação da carta junto à equipe Romero.</p>
       <p class="rev-qtd" id="rev-qtd"></p>
       <ul class="escolhidos" id="lista-escolhidos"></ul>
-      <div class="campo"><label for="c-nome">Seu nome *</label><input id="c-nome" type="text" autocomplete="name"></div>
-      <div class="campo-linha">
-        <div class="campo"><label for="c-evento">Tipo de evento</label><select id="c-evento"><option value="">Selecione</option></select></div>
-        <div class="campo"><label for="c-data">Data do evento</label><input id="c-data" type="date"></div>
-        <div class="campo"><label for="c-conv">Convidados</label><input id="c-conv" type="number" min="1" inputmode="numeric"></div>
-      </div>
-      <div class="campo"><label for="c-obs">Observações (trocas de base, copos, dúvidas...)</label><textarea id="c-obs" rows="3"></textarea></div>
+      <div class="campo"><label for="c-obs">Observações (opcional: trocas de base, copos, dúvidas...)</label><textarea id="c-obs" rows="3"></textarea></div>
       <div class="nav-etapa">
         <button type="button" class="btn btn-sec" data-ir="3">Voltar à seleção</button>
         <button type="button" class="btn btn-pri" id="btn-enviar">Enviar pelo WhatsApp</button>
@@ -502,7 +496,6 @@ function montarFiltros() {
   const nomesEv = Object.keys(evs).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const opts = nomesEv.map(e => '<option value="' + esc(e) + '">' + esc(e) + '</option>').join('');
   $('f-evento').innerHTML = '<option value="">Todos os eventos</option>' + opts;
-  $('c-evento').innerHTML = '<option value="">Selecione</option>' + opts;
   $('f-evento').style.display = nomesEv.length ? '' : 'none';
   const listaSab = SABORES.filter(s => sabs[s]).concat(Object.keys(sabs).filter(s => SABORES.indexOf(s) === -1));
   $('f-sabores').innerHTML = listaSab.map(s => '<button type="button" class="sabor" data-s="' + esc(s) + '">' + esc(s) + '</button>').join('');
@@ -514,9 +507,8 @@ function montarFiltros() {
   const evQ = q.get('evento');
   if (evQ) {
     const achado = nomesEv.find(e => norm(e) === norm(evQ));
-    if (achado) { $('f-evento').value = achado; $('c-evento').value = achado; }
+    if (achado) $('f-evento').value = achado;
   }
-  if (q.get('nome')) $('c-nome').value = q.get('nome');
 }
 
 /* ── Revisão e envio ── */
@@ -524,30 +516,22 @@ function montarRevisao() {
   $('lista-escolhidos').innerHTML = escolhidos.map((n, i) =>
     '<li><span>' + (i + 1) + '. ' + esc(n) + '</span><button type="button" data-tirar="' + esc(n) + '">remover</button></li>').join('');
   $('rev-qtd').innerHTML = '<strong>' + escolhidos.length + ' de ' + LIMITE + ' coquetéis selecionados.</strong> ' + esc(msgQtd(escolhidos.length));
-  if (!$('c-evento').value && $('f-evento').value) $('c-evento').value = $('f-evento').value;
   $('btn-enviar').textContent = vitrine.whatsapp ? 'Enviar pelo WhatsApp' : 'Copiar seleção';
   $('aviso-envio').textContent = '';
 }
 
+// Nome e dados do evento não são pedidos (12-28): a Romero já tem tudo do
+// cliente, e o WhatsApp mostra quem enviou.
 function textoMensagem() {
-  const nome = $('c-nome').value.trim();
-  const ev = $('c-evento').value;
-  const data = $('c-data').value;
-  const conv = $('c-conv').value;
   const obs = $('c-obs').value.trim();
-  const dataBR = data ? data.split('-').reverse().join('/') : '';
-  const linhaEv = [ev, dataBR, conv ? conv + ' convidados' : ''].filter(Boolean).join(' – ');
   return 'Olá, Romero! Fiz minha pré-seleção no catálogo de coquetéis.\n\n' +
-    'Nome: ' + nome + '\n' +
-    (linhaEv ? 'Evento: ' + linhaEv + '\n' : '') +
-    '\nCoquetéis selecionados (' + escolhidos.length + '):\n' +
+    'Coquetéis selecionados (' + escolhidos.length + '):\n' +
     escolhidos.map((n, i) => (i + 1) + '. ' + n).join('\n') +
     (obs ? '\n\nObservações: ' + obs : '');
 }
 
 function enviar() {
   if (!escolhidos.length) { irPara(3); return; }
-  if (!$('c-nome').value.trim()) { $('aviso-envio').textContent = 'Preencha seu nome.'; $('c-nome').focus(); return; }
   const txt = textoMensagem();
   if (vitrine.whatsapp) {
     window.open('https://wa.me/' + vitrine.whatsapp + '?text=' + encodeURIComponent(txt), '_blank');
