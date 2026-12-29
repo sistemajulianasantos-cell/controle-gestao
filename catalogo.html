@@ -33,7 +33,7 @@
 <title>Romero Coquetéis | A carta de coquetéis</title>
 <link rel="icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;0,6..96,700;1,6..96,500&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <!--
   Catálogo público para o cliente (12-28). Sem login: lê publico/catalogo
   (cópia de vitrine publicada pelo Gestão, js/vitrine.js) e as fotos em
@@ -73,9 +73,11 @@
   .etapa { display: none; }
   .etapa.on { display: block; }
   .painel { background: var(--card); border-radius: 18px; padding: 28px 26px; margin: 22px auto; max-width: 760px; box-shadow: 0 6px 20px rgba(0,0,0,.05); }
-  h1, h2.tit { font-family: var(--serif); font-weight: 600; color: var(--verde); letter-spacing: .2px; }
-  h1 { font-size: 30px; margin: 0 0 14px; line-height: 1.2; }
-  h2.tit { font-size: 26px; margin: 22px 0 6px; }
+  /* Títulos em Montserrat negrito (12-29): a Bodoni ficou difícil de ler;
+     o próprio manual usa Gotham Bold nos títulos. */
+  h1, h2.tit { font-family: 'Montserrat', system-ui, sans-serif; font-weight: 700; color: var(--verde); letter-spacing: -.3px; }
+  h1 { font-size: 28px; margin: 0 0 14px; line-height: 1.2; }
+  h2.tit { font-size: 24px; margin: 22px 0 6px; }
   .painel p { color: var(--texto2); margin: 0 0 12px; }
   .blocos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 18px 0 6px; }
   .bloco { background: var(--bg); border-radius: 14px; padding: 16px 18px; }
