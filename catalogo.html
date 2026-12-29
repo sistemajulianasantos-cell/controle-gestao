@@ -33,7 +33,7 @@
 <title>Romero Coquetéis | A carta de coquetéis</title>
 <link rel="icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;1,6..96,400&family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <!--
   Catálogo público para o cliente (12-28). Sem login: lê publico/catalogo
   (cópia de vitrine publicada pelo Gestão, js/vitrine.js) e as fotos em
@@ -43,12 +43,18 @@
   limite de 8 coquetéis. Parâmetro opcional: ?evento=Casamento
 -->
 <style>
+  /* Identidade visual 2026 (manual MBV, 12-29): primárias #404B3C verde e
+     #D4C29A dourado; secundárias #EDEAE1, #282827, #72846B. Fontes do manual:
+     Gotham (texto) e Bodoni (títulos) — na web, Montserrat (a mais próxima
+     da Gotham, que é paga) e Bodoni Moda. Dourado só como fundo/borda: como
+     cor de letra em fundo claro não dá leitura. */
   :root {
-    --bg: #F0EDE8; --card: #FFFFFF; --verde: #2B3B2A; --terra: #C4622D; --terra-esc: #A9501F;
-    --texto: #1F2421; --texto2: #4B5563; --texto3: #6B7280; --borda: #DDD6CC;
+    --bg: #EDEAE1; --card: #FFFFFF; --verde: #404B3C; --dourado: #D4C29A; --salvia: #72846B;
+    --escuro: #282827; --texto: #282827; --texto2: #4A4F46; --texto3: #6E7368; --borda: #DAD4C4;
+    --serif: 'Bodoni Moda', 'Bodoni 72', Didot, Georgia, serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--texto); font-size: 15px; line-height: 1.55; }
+  body { margin: 0; font-family: 'Montserrat', system-ui, sans-serif; background: var(--bg); color: var(--texto); font-size: 15px; line-height: 1.55; }
   /* Identidade visual (12-28): ilustrações da Romero (icons/padrao-romero.png,
      linhas pretas em fundo transparente) como textura — clara no topo verde,
      quase invisível no fundo bege. */
@@ -57,28 +63,30 @@
   .topo { background: var(--verde); color: #fff; padding: 26px 20px 22px; text-align: center; overflow: hidden; }
   .topo::before { content: ''; position: absolute; inset: 0; background: url(icons/padrao-romero.png) repeat center; background-size: 520px auto; filter: invert(1); opacity: .14; pointer-events: none; }
   .topo > * { position: relative; }
-  .etapa-hero .painel { border-top: 4px solid var(--terra); }
+  .etapa-hero .painel { border-top: 4px solid var(--dourado); }
   .topo img { height: 64px; }
   .passos { display: flex; justify-content: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
   .passo { font-size: 12px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); color: rgba(255,255,255,.65); background: none; font-family: inherit; }
   .passo.feito { color: #fff; border-color: rgba(255,255,255,.6); cursor: pointer; }
-  .passo.atual { background: var(--terra); border-color: var(--terra); color: #fff; }
+  .passo.atual { background: var(--dourado); border-color: var(--dourado); color: var(--escuro); font-weight: 600; }
   .wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
   .etapa { display: none; }
   .etapa.on { display: block; }
   .painel { background: var(--card); border-radius: 18px; padding: 28px 26px; margin: 22px auto; max-width: 760px; box-shadow: 0 6px 20px rgba(0,0,0,.05); }
-  h1, h2.tit { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; color: var(--verde); }
+  h1, h2.tit { font-family: var(--serif); font-weight: 400; color: var(--verde); }
   h1 { font-size: 30px; margin: 0 0 14px; line-height: 1.2; }
   h2.tit { font-size: 26px; margin: 22px 0 6px; }
   .painel p { color: var(--texto2); margin: 0 0 12px; }
   .blocos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 18px 0 6px; }
   .bloco { background: var(--bg); border-radius: 14px; padding: 16px 18px; }
-  .bloco h3 { margin: 0 0 6px; font-size: 15px; color: var(--terra-esc); }
+  .bloco h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--verde); }
   .bloco p { margin: 0; font-size: 14px; }
   .nav-etapa { display: flex; justify-content: space-between; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
   .btn { font: inherit; font-weight: 600; padding: 12px 22px; border-radius: 12px; cursor: pointer; }
-  .btn-pri { background: var(--terra); border: none; color: #fff; }
-  .btn-pri:hover { background: var(--terra-esc); }
+  .btn-pri { background: var(--verde); border: none; color: #fff; }
+  .btn-pri:hover { background: var(--escuro); }
+  .barra .btn-pri { background: var(--dourado); color: var(--escuro); }
+  .barra .btn-pri:hover { background: #E2D4B3; }
   .btn-sec { background: #fff; border: 1px solid var(--borda); color: var(--texto2); }
   .btn-pri[disabled] { opacity: .45; cursor: default; }
   .sel-intro { color: var(--texto2); margin: 0 0 6px; max-width: 760px; }
@@ -94,13 +102,13 @@
   .filtros input { flex: 1; min-width: 180px; }
   .sabores { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .sabor { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--borda); background: #fff; color: var(--texto2); cursor: pointer; }
-  .sabor.ativo { background: var(--terra); border-color: var(--terra); color: #fff; }
+  .sabor.ativo { background: var(--dourado); border-color: var(--dourado); color: var(--escuro); font-weight: 600; }
   .info { font-size: 13px; color: var(--texto3); margin: 4px 0 12px; }
   .info:empty { display: none; }
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; padding-bottom: 110px; }
   .card { background: var(--card); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; border: 2px solid transparent; transition: border-color .15s; }
-  .card.escolhido { border-color: var(--terra); }
-  .foto { position: relative; aspect-ratio: 4 / 5; background: #E9E4DC; display: flex; align-items: center; justify-content: center; color: var(--texto3); font-size: 12px; overflow: hidden; }
+  .card.escolhido { border-color: var(--dourado); box-shadow: 0 0 0 2px var(--dourado); }
+  .foto { position: relative; aspect-ratio: 4 / 5; background: #E3DED1; display: flex; align-items: center; justify-content: center; color: var(--texto3); font-size: 12px; overflow: hidden; }
   .foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .9s ease; }
   .foto img.ativa { opacity: 1; }
   /* Marca d'água (12-29): logo por cima da foto, sutil, sai junto no print.
@@ -112,11 +120,11 @@
     opacity: .3; filter: drop-shadow(0 0 3px rgba(0,0,0,.35)); }
   .card-corpo { padding: 12px 14px 14px; display: flex; flex-direction: column; flex: 1; }
   .cat { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--texto3); margin-bottom: 2px; }
-  .nome { font-family: Georgia, 'Times New Roman', serif; font-size: 19px; font-weight: 400; margin: 0 0 4px; }
-  .tags { font-size: 12px; color: var(--terra-esc); margin-bottom: 6px; }
+  .nome { font-family: var(--serif); font-size: 20px; font-weight: 400; margin: 0 0 4px; }
+  .tags { font-size: 12px; font-weight: 500; color: var(--salvia); margin-bottom: 6px; }
   .desc { font-size: 13px; color: var(--texto2); margin: 0 0 12px; flex: 1; }
-  .btn-escolher { font: inherit; font-weight: 600; padding: 9px; border-radius: 10px; border: 1px solid var(--terra); background: #fff; color: var(--terra); cursor: pointer; }
-  .card.escolhido .btn-escolher { background: var(--terra); color: #fff; }
+  .btn-escolher { font: inherit; font-weight: 600; padding: 9px; border-radius: 10px; border: 1px solid var(--verde); background: #fff; color: var(--verde); cursor: pointer; }
+  .card.escolhido .btn-escolher { background: var(--verde); color: #fff; }
   .btn-escolher[disabled] { border-color: var(--borda); color: var(--texto3); cursor: default; }
   .vazio { text-align: center; color: var(--texto3); padding: 40px 10px; grid-column: 1 / -1; }
   .barra { position: fixed; left: 0; right: 0; bottom: 0; background: var(--verde); color: #fff; padding: 12px 16px; display: none; z-index: 10; }
@@ -124,7 +132,7 @@
   .barra .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .barra-txt strong { font-size: 16px; }
   .barra .btn { white-space: nowrap; flex-shrink: 0; }
-  .barra-aviso { display: block; font-size: 12px; color: #F0C9B0; }
+  .barra-aviso { display: block; font-size: 12px; color: var(--dourado); }
   .escolhidos { list-style: none; padding: 0; margin: 14px 0 18px; }
   .escolhidos li { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid #EEE; }
   .escolhidos button { font: inherit; font-size: 13px; background: none; border: none; color: var(--texto3); text-decoration: underline; cursor: pointer; }
@@ -133,8 +141,8 @@
   .campo input, .campo select, .campo textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 10px; background: #fff; }
   .campo-linha { display: flex; gap: 10px; flex-wrap: wrap; }
   .campo-linha .campo { flex: 1; min-width: 150px; }
-  .aviso { font-size: 13px; color: var(--terra-esc); margin-top: 8px; min-height: 1em; }
-  .destaque { background: var(--bg); border-left: 3px solid var(--terra); border-radius: 8px; padding: 12px 14px; font-size: 14px; color: var(--texto2); }
+  .aviso { font-size: 13px; font-weight: 600; color: var(--verde); margin-top: 8px; min-height: 1em; }
+  .destaque { background: var(--bg); border-left: 3px solid var(--dourado); border-radius: 8px; padding: 12px 14px; font-size: 14px; color: var(--texto2); }
   .nota { font-size: 13px; color: var(--texto3); margin: 12px 0 0; }
   .rev-qtd { font-size: 14px; color: var(--texto2); margin: 16px 0 0; }
   @media (max-width: 520px) { .barra-txt strong { font-size: 14px; } .barra .btn { padding: 10px 14px; } }
@@ -150,7 +158,7 @@
     .tags { font-size: 10.5px; line-height: 1.35; }
     .desc { font-size: 12px; line-height: 1.45; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; flex: 0 0 auto; }
     .card-corpo.desc-aberta .desc { display: block; -webkit-line-clamp: unset; overflow: visible; }
-    .desc-mais { display: block; align-self: flex-start; background: none; border: none; padding: 0 0 8px; font: inherit; font-size: 12px; font-weight: 600; color: var(--terra); cursor: pointer; }
+    .desc-mais { display: block; align-self: flex-start; background: none; border: none; padding: 0 0 8px; font: inherit; font-size: 12px; font-weight: 600; color: var(--verde); cursor: pointer; }
     .card-corpo .btn-escolher { margin-top: auto; padding: 7px; font-size: 13px; }
     .barra { padding: 9px 12px; }
     .barra-txt strong { font-size: 13px; }
