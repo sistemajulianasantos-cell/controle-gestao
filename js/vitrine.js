@@ -129,3 +129,20 @@ function vitrinePublicarAgora() {
   vitrinePublicar().then(function() { alert2('Catálogo do cliente publicado.'); rVitrinePainel(); })
     .catch(function(e) { _vitrineEstado.erro = (e && (e.code || e.message)) || String(e); rVitrinePainel(); });
 }
+
+// Ao entrar no Gestão (12-28): se a vitrine não existe ou tem mais de 1 dia,
+// publica sozinha — o link do cliente não depende de alguém salvar uma ficha.
+(function _vitrineConferirAoEntrar() {
+  var tentativas = 0;
+  var t = setInterval(function() {
+    tentativas++;
+    if (tentativas > 120) { clearInterval(t); return; } // desiste após ~10 min sem login
+    if (!window._vitrineLer || typeof perfilAtual === 'undefined' || !perfilAtual || !(D.fichas || []).length) return;
+    clearInterval(t);
+    window._vitrineLer().then(function(v) {
+      if (v && v.whatsapp != null) { _vitrineEstado.whatsapp = v.whatsapp; _vitrineEstado.lido = true; }
+      var idade = v && v.atualizadoEm ? Date.now() - new Date(v.atualizadoEm).getTime() : Infinity;
+      if (idade > 24 * 3600 * 1000) _vitrineAgendar();
+    }).catch(function(e) { if (window._logErro) _logErro('Vitrine', 'conferir', e); });
+  }, 5000);
+})();
