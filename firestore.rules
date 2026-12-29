@@ -69,12 +69,21 @@ service cloud.firestore {
     }
 
     match /dados/{id} {
-      allow read:  if liberado();
+      // Fotos de coquetel e de insumo (copo) também abrem sem login: o link
+      // público do catálogo (catalogo.html) mostra as fotos.
+      allow read:  if liberado() || id.matches('fichaFoto_.*') || id.matches('insumoFoto_.*');
       allow write: if liberado() && (id != 'senhas' || ehAdmin() || trocaPropriaSenha());
     }
 
     match /comprovantes/{id=**} { allow read, write: if liberado(); }
     match /backups/{id=**}      { allow read, write: if liberado(); }
+
+    // Vitrine do cliente (catalogo.html, sem login): qualquer um lê; só quem
+    // tem senha grava (o Gestão refaz a cópia quando as fichas mudam).
+    match /publico/{id} {
+      allow read:  if true;
+      allow write: if liberado();
+    }
 
     // Qualquer outra coleção: fechada.
   }

@@ -238,7 +238,8 @@ function rFichasFotos() {
   // Coquetel pausado (ficha.pausado, 12-28) não aparece aqui nem no Catálogo.
   var lista = (D.fichas || []).filter(function(f) { return !f.pausado; }).sort(function(a, b) { return (a.nome || '').localeCompare(b.nome || ''); });
 
-  var html = '<div class="sec"><div class="sec-head"><span class="sec-title">📷 Fotos dos Coquetéis</span></div>' +
+  var html = '<div id="vitrine-painel"></div>' +
+    '<div class="sec"><div class="sec-head"><span class="sec-title">📷 Fotos dos Coquetéis</span></div>' +
     '<div style="padding:14px 16px">' +
     '<div style="font-size:11px;color:var(--text3);margin-bottom:12px">' +
       'Foto de cada coquetel pronto, usada no <strong>Catálogo</strong> que os clientes veem no Sistema de Separação. ' +
@@ -274,6 +275,7 @@ function rFichasFotos() {
   html += '</div></div>';
   cont.innerHTML = html;
   fichasFotosFiltrar(_fichasFotosBusca);
+  if (typeof rVitrinePainel === 'function') rVitrinePainel();
 
   lista.forEach(function(f) {
     (typeof window.buscarFichaFoto === 'function' ? window.buscarFichaFoto(f.id) : Promise.resolve(null)).then(function(b64) {

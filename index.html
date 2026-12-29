@@ -2395,7 +2395,7 @@
 <!-- ── Dados e configurações globais ── -->
 <script src="js/seguranca.js?v=20260610z"></script>
 <script src="js/data.js?v=20260610z"></script>
-<script src="js/globals.js?v=20261215a"></script>
+<script src="js/globals.js?v=20261228a"></script>
 <script src="js/timbrado.js?v=20261207b"></script>
 <!-- ── Módulos do sistema ── -->
 <script src="js/dashGraficos.js?v=20261222c"></script>
@@ -2441,7 +2441,8 @@
 <script src="js/regras.js?v=20261228d"></script>
 <script src="js/opcionais.js?v=20261015b"></script>
 <script src="js/associacoes.js?v=20260901a"></script>
-<script src="js/fichaTecnica.js?v=20261228a"></script>
+<script src="js/fichaTecnica.js?v=20261228b"></script>
+<script src="js/vitrine.js?v=20261228a"></script>
 <script src="js/separacao.js?v=20261222a"></script>
 <script src="js/equipe.js?v=20261222a"></script>
 <script src="js/solicitacaoOrcamento.js?v=20261223a"></script>
@@ -3163,6 +3164,13 @@ async function _uidDaSenha(senha, manterLogado) {
 // Repetir depois de um erro no meio continua de onde parou.
 // Lista de senhas como está no servidor agora (antes de gravar uma mudança
 // pontual, pra não regravar uma cópia velha desta aba).
+// Vitrine do cliente (12-28, js/vitrine.js): cópia pública das fichas.
+window._vitrineLer = async function() {
+  const s = await getDoc(doc(db, "publico", "catalogo"));
+  return s.exists() ? s.data() : null;
+};
+window._vitrineGravar = function(obj) { return setDoc(doc(db, "publico", "catalogo"), obj); };
+
 window._lerSenhasServidor = async function() {
   const s = await getDocFromServer(doc(db, "dados", "senhas"));
   return (s.exists() && s.data().valor) || {};

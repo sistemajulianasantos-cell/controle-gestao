@@ -16,6 +16,8 @@ function sv(k) {
   if (p && typeof p.catch === 'function') {
     p.catch(function(e) { if (window._logErro) _logErro('Firebase', 'sv/' + k, e); });
   }
+  // Fichas mudaram: refaz a vitrine pública do cliente (js/vitrine.js).
+  if (k === 'fichas' && typeof _vitrineAgendar === 'function') _vitrineAgendar();
 }
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
