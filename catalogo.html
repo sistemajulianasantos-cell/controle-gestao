@@ -4,6 +4,32 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="versao-sistema" content="__VERSAO__">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<script>
+/* Versão nova (12-29): o deploy grava o commit no meta acima. Ao abrir o
+   link (e ao voltar para a aba) compara com o do site e, se mudou, recarrega
+   já na versão nova. A seleção fica salva no aparelho, não se perde. */
+(function () {
+  var m = document.querySelector('meta[name="versao-sistema"]');
+  var atual = m && m.content;
+  if (!atual || atual === "__VERSAO__") return;
+  function conferir() {
+    fetch(location.pathname + "?nc=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .then(function (html) {
+        var x = html.match(/<meta name="versao-sistema" content="([^"]+)"/);
+        var nova = x && x[1];
+        if (!nova || nova === "__VERSAO__" || nova === atual) return;
+        try { if (sessionStorage.getItem("catalogoRecarregou") === nova) return; sessionStorage.setItem("catalogoRecarregou", nova); } catch (e) {}
+        var u = new URL(location.href); u.searchParams.set("v", nova.slice(0, 8));
+        location.replace(u.toString());
+      }).catch(function () {});
+  }
+  conferir();
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) conferir(); });
+})();
+</script>
 <title>Romero Coquetéis | A carta de coquetéis</title>
 <link rel="icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
