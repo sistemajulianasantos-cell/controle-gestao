@@ -82,10 +82,12 @@ function _finRelParcela(p, hoje) {
 
 // todos = true (Previsão de recebimentos, js/finPrevisao.js): ignora o filtro
 // de datas e a busca da tela, pra pegar todas as parcelas de todos os eventos.
-function _finRelDados(incluirFch, todos) {
+// periodo = { ini, fim }: outro período no lugar do filtro de datas da tela.
+function _finRelDados(incluirFch, todos, periodo) {
   var hoje = new Date().toISOString().slice(0, 10);
   var ini = todos ? '' : (document.getElementById('fins-data-ini') || {}).value || '';
   var fim = todos ? '' : (document.getElementById('fins-data-fim') || {}).value || '';
+  if (periodo) { ini = periodo.ini; fim = periodo.fim; }
   var _finBateBusca = todos ? function() { return true; } : window._finBateBusca;
   var noPeriodo = function(d) { return (!ini || (d && d >= ini)) && (!fim || (d && d <= fim)); };
   var grupos = _finAgruparEventos((D.financeiro || []).filter(_finBateBusca).filter(function(f) { return noPeriodo(f.data); }));
@@ -165,6 +167,8 @@ function finRelatorioGerar() {
   var w = window.open('');
   if (!w) { alert2('Permita pop-ups para imprimir o relatório.', 'error'); return; }
   var dados = _finRelDados(cfg.fechamento);
+  var ant = cfg.graficos && cfg.situacao === 'tudo' ? _finRelPeriodoAnterior(dados.ini, dados.fim) : null;
+  if (ant) dados.anterior = { rot: ant.rot, vendido: _finRelDados(cfg.fechamento, false, ant).eventos.reduce(function(s, ev) { return s + ev.vendido; }, 0) };
   var passa = {
     tudo: function() { return true; },
     recebido: function(l) { return l.recebido > 0.009; },
@@ -184,45 +188,128 @@ function finRelatorioGerar() {
 }
 
 // ─── INDICADORES E GRÁFICOS (pedido 12-30) ──────────────────────────────────
-// Topo do relatório: mesmos números da tabela, já com o filtro escolhido.
+// Topo do relatório, com o filtro escolhido. Ela gosta de gráfico bonito mas
+// SEM repetir informação: cada quadro responde uma pergunta só —
+//   cartões: quanto; curva: como andou no período; rosca: em que proporção;
+//   barras: quem falta pagar.
 // Cores conferidas para daltonismo; o amarelo é claro, por isso os valores
-// sempre vêm escritos ao lado (nunca só a cor).
-var FIN_REL_COR = { recebido: '#2e7d32', pendente: '#e0a030', atrasado: '#c62828' };
-var FIN_REL_ROT = { recebido: 'Recebido', pendente: 'Pendente no prazo', atrasado: 'Atrasado' };
+// sempre vêm escritos (nunca só a cor).
+var FIN_REL_COR = { recebido: '#3d8b57', pendente: '#e0a030', atrasado: '#cc4b37', vendido: '#8d857a' };
+var FIN_REL_ROT = { recebido: 'Recebido', pendente: 'Pendente no prazo', atrasado: 'Atrasado', vendido: 'Vendido' };
 
 function _finRelCompacto(v) {
   if (v >= 1000000) return 'R$ ' + (v / 1000000).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi';
   if (v >= 1000) return 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil';
   return 'R$ ' + Math.round(v).toLocaleString('pt-BR');
 }
+function _finRelAttr(v) { return _finRelEsc(v).replace(/"/g, '&quot;'); }
 
-// Colunas do gráfico de período: semanas se tudo cai num mês só, senão meses
-// (ou anos, quando passa de 12 meses).
-function _finRelFaixas(linhas) {
-  var datas = linhas.map(function(l) { return l.data; }).filter(Boolean).sort();
-  if (!datas.length) return { titulo: '', faixas: [] };
-  var a = datas[0], b = datas[datas.length - 1], faixas = [], i;
-  if (a.slice(0, 7) === b.slice(0, 7)) {
-    var ult = new Date(Number(a.slice(0, 4)), Number(a.slice(5, 7)), 0).getDate(), dois = function(n) { return (n < 10 ? '0' : '') + n; };
-    [[1, 7], [8, 14], [15, 21], [22, ult]].forEach(function(f) {
-      faixas.push({ rot: dois(f[0]) + ' a ' + dois(f[1]) + '/' + a.slice(5, 7), de: a.slice(0, 8) + dois(f[0]), ate: a.slice(0, 8) + dois(f[1]) });
-    });
-    return { titulo: 'Por semana do evento', faixas: faixas };
+// Período anterior do mesmo tamanho: meses cheios comparam com meses cheios.
+function _finRelPeriodoAnterior(ini, fim) {
+  if (!ini || !fim || ini > fim) return null;
+  var iso = function(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  var a = new Date(ini + 'T12:00:00'), b = new Date(fim + 'T12:00:00');
+  var fimMes = new Date(b.getFullYear(), b.getMonth() + 1, 0, 12).getDate() === b.getDate();
+  if (a.getDate() === 1 && fimMes) {
+    var n = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1;
+    return { ini: iso(new Date(a.getFullYear(), a.getMonth() - n, 1, 12)), fim: iso(new Date(a.getFullYear(), a.getMonth(), 0, 12)), rot: n === 1 ? 'mês anterior' : n === 12 ? '12 meses anteriores' : n + ' meses anteriores' };
   }
-  var MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  var ano = Number(a.slice(0, 4)), mes = Number(a.slice(5, 7)), ano2 = Number(b.slice(0, 4)), mes2 = Number(b.slice(5, 7));
-  if ((ano2 - ano) * 12 + mes2 - mes < 12) {
-    for (i = 0; i <= (ano2 - ano) * 12 + mes2 - mes; i++) {
-      var m = (mes - 1 + i) % 12, an = ano + Math.floor((mes - 1 + i) / 12), pre = an + '-' + (m < 9 ? '0' : '') + (m + 1);
-      faixas.push({ rot: MES[m] + '/' + String(an).slice(2), de: pre + '-01', ate: pre + '-31' });
-    }
-    return { titulo: 'Por mês do evento', faixas: faixas };
-  }
-  for (i = ano; i <= ano2; i++) faixas.push({ rot: String(i), de: i + '-01-01', ate: i + '-12-31' });
-  return { titulo: 'Por ano do evento', faixas: faixas };
+  var dias = Math.round((b - a) / 86400000) + 1;
+  return { ini: iso(new Date(a.getFullYear(), a.getMonth(), a.getDate() - dias, 12)), fim: iso(new Date(a.getFullYear(), a.getMonth(), a.getDate() - 1, 12)), rot: dias === 1 ? 'dia anterior' : dias + ' dias anteriores' };
 }
 
-function _finRelPainel(eventos, cfg) {
+// Curva suave que nunca passa do valor real (cúbica monótona).
+function _finRelCurva(p) {
+  var n = p.length, d = [], m = [], i, s = 'M' + p[0][0] + ',' + p[0][1];
+  for (i = 0; i < n - 1; i++) d.push((p[i + 1][1] - p[i][1]) / (p[i + 1][0] - p[i][0]));
+  for (i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+  for (i = 0; i < n - 1; i++) {
+    var h = (p[i + 1][0] - p[i][0]) / 3;
+    s += 'C' + [p[i][0] + h, p[i][1] + m[i] * h, p[i + 1][0] - h, p[i + 1][1] - m[i + 1] * h, p[i + 1][0], p[i + 1][1]].map(function(v) { return Math.round(v * 100) / 100; }).join(',');
+  }
+  return s;
+}
+
+function _finRelLegenda(ks) {
+  return ks.length < 2 ? '' : '<div class="leg">' + ks.map(function(k) { return '<span><i style="background:' + FIN_REL_COR[k] + '"></i>' + FIN_REL_ROT[k] + '</span>'; }).join('') + '</div>';
+}
+
+// Acumulado evento a evento: a distância entre as curvas é o que falta entrar.
+function _finRelGrafCurva(evs, series, titulo, sub) {
+  var porDia = {};
+  evs.forEach(function(l) { if (!l.data) return; var d = porDia[l.data] || (porDia[l.data] = { n: [] }); d.n.push(l.nome); series.forEach(function(k) { d[k] = (d[k] || 0) + l[k]; }); });
+  var dias = Object.keys(porDia).sort();
+  if (dias.length < 3) return '';
+  var t = function(d) { return new Date(d + 'T12:00:00').getTime(); }, t0 = t(dias[0]), t1 = t(dias[dias.length - 1]);
+  var ac = {}, pts = dias.map(function(d) {
+    var o = { d: d, x: Math.round((t(d) - t0) / (t1 - t0) * 10000) / 100, n: porDia[d].n };
+    series.forEach(function(k) { o[k] = ac[k] = _finRelR2((ac[k] || 0) + porDia[d][k]); });
+    return o;
+  });
+  var max = Math.max.apply(null, series.map(function(k) { return ac[k]; }));
+  if (!(max > 0)) return '';
+  // Eixo com número redondo
+  var bruto = max / 4, pot = Math.pow(10, Math.floor(Math.log(bruto) / Math.LN10));
+  var passo = [1, 2, 2.5, 5, 10].map(function(m) { return m * pot; }).filter(function(v) { return v >= bruto - 1e-9; })[0];
+  var topo = Math.ceil(max / passo - 1e-9) * passo, linhas = '', v;
+  for (v = 0; v <= topo + passo / 2; v += passo) linhas += '<div class="ga" style="bottom:' + v / topo * 100 + '%"><span>' + (v ? _finRelCompacto(v).replace('R$ ', '') : '0') + '</span></div>';
+  var y = function(val) { return Math.round((1 - val / topo) * 10000) / 100; };
+  var svg = '', marcas = '';
+  series.forEach(function(k) {
+    var c = _finRelCurva(pts.map(function(p) { return [p.x, y(p[k])]; }));
+    svg += '<defs><linearGradient id="gr-' + k + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + FIN_REL_COR[k] + '" stop-opacity="' + (k === 'vendido' ? '.14' : '.32') + '"/><stop offset="1" stop-color="' + FIN_REL_COR[k] + '" stop-opacity=".02"/></linearGradient></defs>' +
+      '<path d="' + c + 'L100,100L0,100Z" fill="url(#gr-' + k + ')"/><path d="' + c + '" fill="none" stroke="' + FIN_REL_COR[k] + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+    marcas += '<b class="pt" style="left:100%;top:' + y(ac[k]) + '%;background:' + FIN_REL_COR[k] + '"></b>';
+  });
+  // Datas do eixo: até 6, sem encostar uma na outra
+  var longo = (t1 - t0) / 86400000 > 150, ult = -99, eixo = '';
+  var MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  pts.forEach(function(p, i) {
+    var fimEixo = i === pts.length - 1;
+    if (!fimEixo && (p.x - ult < 18 || 100 - p.x < 14)) return;
+    ult = p.x;
+    eixo += '<span style="left:' + p.x + '%;transform:translateX(' + (i === 0 ? '0' : fimEixo ? '-100%' : '-50%') + ')">' + (longo ? MES[Number(p.d.slice(5, 7)) - 1] + '/' + p.d.slice(2, 4) : p.d.slice(8, 10) + '/' + p.d.slice(5, 7)) + '</span>';
+  });
+  // Faixa de cada dia: passar o mouse mostra a data e os valores até ali.
+  var alvos = pts.map(function(p, i) {
+    var de = i ? (pts[i - 1].x + p.x) / 2 : 0, ate = i < pts.length - 1 ? (p.x + pts[i + 1].x) / 2 : 100;
+    var nomes = p.n.slice(0, 3).join(', ') + (p.n.length > 3 ? ' e mais ' + (p.n.length - 3) : '');
+    return '<div class="alvo" tabindex="0" style="left:' + de + '%;width:' + (ate - de) + '%" data-t="' + _finRelAttr('Até ' + fd(p.d) + '\n' + series.map(function(k) { return FIN_REL_ROT[k] + ': ' + fR(p[k]); }).join('\n') + '\nNo dia: ' + nomes) + '">' +
+      '<u style="left:' + (ate > de ? (p.x - de) / (ate - de) * 100 : 50) + '%"></u></div>';
+  }).join('');
+  return '<div class="graf"><div class="gt">' + titulo + '</div><div class="gs">' + sub + '</div>' + _finRelLegenda(series) +
+    '<div class="curva">' + linhas + '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + svg + '</svg>' + marcas + alvos + '</div><div class="eixo">' + eixo + '</div></div>';
+}
+
+function _finRelGrafRosca(T, chaves, titulo, centro, rotCentro) {
+  var ks = chaves.filter(function(k) { return T[k] > 0.009; });
+  if (ks.length < 2) return '';
+  var R = 40, C = 2 * Math.PI * R, pos = 0;
+  var pct = function(v) { var p = v / T.total * 100; return (p < 1 ? 'menos de 1' : p > 99 ? '99' : Math.round(p)) + '%'; };
+  var arcos = ks.map(function(k) {
+    var tam = T[k] / T.total * C, s = '<circle cx="50" cy="50" r="' + R + '" fill="none" stroke="' + FIN_REL_COR[k] + '" stroke-width="15" stroke-dasharray="' + Math.max(0.6, tam - 1.2).toFixed(2) + ' ' + C.toFixed(2) + '" stroke-dashoffset="' + (-pos).toFixed(2) + '" transform="rotate(-90 50 50)" data-t="' + _finRelAttr(FIN_REL_ROT[k] + '\n' + fR(T[k]) + ' (' + pct(T[k]) + ')') + '"/>';
+    pos += tam;
+    return s;
+  }).join('');
+  return '<div class="graf"><div class="gt">' + titulo + '</div><div class="rosca"><div class="rs"><svg viewBox="0 0 100 100" aria-hidden="true">' + arcos + '</svg><div class="rc"><b>' + centro + '</b><span>' + rotCentro + '</span></div></div>' +
+    '<div class="rl">' + ks.map(function(k) { return '<div><i style="background:' + FIN_REL_COR[k] + '"></i><span>' + FIN_REL_ROT[k] + '</span><b>' + pct(T[k]) + '</b></div>'; }).join('') + '</div></div></div>';
+}
+
+function _finRelGrafQuem(evs, ks, titulo) {
+  var rank = evs.map(function(l) { return { l: l, v: _finRelR2(ks.reduce(function(s, k) { return s + l[k]; }, 0)) }; })
+    .filter(function(x) { return x.v > 0.009; }).sort(function(a, b) { return b.v - a.v; });
+  if (rank.length < 2) return ''; // um só: a tabela já mostra
+  var top = rank.slice(0, 6), resto = rank.slice(6);
+  return '<div class="graf"><div class="gt">' + titulo + '</div>' + _finRelLegenda(ks) + top.map(function(x) {
+    return '<div class="hb" data-t="' + _finRelAttr(x.l.nome + ' · ' + (fd(x.l.data) || 'sem data') + '\n' + ks.filter(function(k) { return x.l[k] > 0.009; }).map(function(k) { return FIN_REL_ROT[k] + ': ' + fR(x.l[k]); }).join('\n')) + '">' +
+      '<div class="hn">' + _finRelEsc(x.l.nome) + '</div><div class="ht"><div class="hs" style="width:' + Math.max(1.5, x.v / top[0].v * 100).toFixed(1) + '%">' +
+      ks.filter(function(k) { return x.l[k] > 0.009; }).map(function(k) { return '<div style="flex:' + x.l[k] + ' 1 0;background:' + FIN_REL_COR[k] + '"></div>'; }).join('') +
+      '</div></div><div class="hv">' + fR(x.v) + '</div></div>';
+  }).join('') + (resto.length ? '<div class="ks">e mais ' + resto.length + (resto.length === 1 ? ' evento' : ' eventos') + ', somando ' + fR(resto.reduce(function(s, x) { return s + x.v; }, 0)) + '</div>' : '') + '</div>';
+}
+
+// ant = { vendido, rot } do período anterior (ou null).
+function _finRelPainel(eventos, cfg, ant) {
   if (!eventos.length) return '';
   var sit = cfg.situacao;
   var chaves = sit === 'tudo' ? ['recebido', 'pendente', 'atrasado'] : sit === 'aberto' ? ['pendente', 'atrasado'] : [sit];
@@ -235,76 +322,60 @@ function _finRelPainel(eventos, cfg) {
     ev.filtradas.forEach(function(x) { l.iss += typeof _finIss === 'function' ? _finIss(x.p) : 0; });
     return l;
   });
-  var T = {}, som = function(k) { return _finRelR2(evs.reduce(function(s, l) { return s + (l[k] || 0); }, 0)); };
-  chaves.concat(['vendido', 'iss', 'total']).forEach(function(k) { T[k] = som(k); });
+  var T = {};
+  chaves.concat(['vendido', 'iss', 'total']).forEach(function(k) { T[k] = _finRelR2(evs.reduce(function(s, l) { return s + (l[k] || 0); }, 0)); });
   var qtd = function(k) { return evs.filter(function(l) { return l[k] > 0.009; }).length; };
   var nEv = function(n) { return n + (n === 1 ? ' evento' : ' eventos'); };
-  var pct = function(v) {
-    var p = T.total > 0 ? v / T.total * 100 : 0;
-    return (p > 0 && p < 1 ? 'menos de 1' : p < 100 && p > 99 ? '99' : Math.round(p)) + '%';
-  };
 
-  // Indicadores
-  var tile = function(rot, valor, sub, k) {
-    return '<div class="kpi"><div class="kr">' + (k ? '<i style="background:' + FIN_REL_COR[k] + '"></i>' : '') + rot + '</div><div class="kv">' + fR(valor) + '</div><div class="ks">' + sub + '</div></div>';
+  var tile = function(k, rot, valor, sub) {
+    return '<div class="kpi" style="background:linear-gradient(135deg,' + FIN_REL_COR[k] + '1c,#fff 70%)"><div class="kr">' + rot + '</div><div class="kv">' + fR(valor) + '</div><div class="ks">' + sub + '</div></div>';
   };
   var tiles = '';
   if (sit === 'tudo') {
-    var comVenda = evs.filter(function(l) { return l.vendido > 0.009; }).length;
-    tiles += tile('Vendido', T.vendido, nEv(evs.length) + (comVenda ? ' · média ' + fR(T.vendido / comVenda) : ''));
+    var comp = '';
+    if (ant && ant.vendido > 0.009) {
+      var p = Math.round((T.vendido - ant.vendido) / ant.vendido * 100);
+      comp = '<br>' + (p === 0 ? 'igual ao ' : '<b class="' + (p > 0 ? 'sobe' : 'desce') + '">' + Math.abs(p) + '% ' + (p > 0 ? 'a mais' : 'a menos') + '</b> que ' + (/^\d/.test(ant.rot) ? 'os ' : 'o ')) + ant.rot;
+      if (p === 0 && /^\d/.test(ant.rot)) comp = '<br>igual aos ' + ant.rot;
+    }
+    tiles += tile('vendido', 'Vendido', T.vendido, nEv(evs.length) + ' · média ' + fR(T.vendido / (qtd('vendido') || 1)) + comp);
   }
-  chaves.forEach(function(k) {
-    tiles += tile(FIN_REL_ROT[k], T[k], (chaves.length > 1 ? pct(T[k]) + ' · ' : '') + nEv(qtd(k)) + (k === 'recebido' && T.iss > 0.009 ? '<br>+ ISS retido ' + fR(T.iss) : ''), k);
-  });
-  if (sit === 'recebido' || sit === 'pendente' || sit === 'atrasado') tiles += tile('Média por evento', qtd(sit) ? T[sit] / qtd(sit) : 0, nEv(qtd(sit)) + ' com valor');
+  chaves.forEach(function(k) { tiles += tile(k, FIN_REL_ROT[k], T[k], nEv(qtd(k)) + (k === 'recebido' && T.iss > 0.009 ? '<br>+ ISS retido ' + fR(T.iss) : '')); });
+  if (chaves.length === 1) tiles += tile(sit, 'Média por evento', qtd(sit) ? T[sit] / qtd(sit) : 0, 'entre os que têm valor');
 
-  var legenda = chaves.length > 1 ? '<div class="leg">' + chaves.map(function(k) { return '<span><i style="background:' + FIN_REL_COR[k] + '"></i>' + FIN_REL_ROT[k] + '</span>'; }).join('') + '</div>' : '';
-  var dica = function(l) { return chaves.filter(function(k) { return l[k] > 0.009; }).map(function(k) { return FIN_REL_ROT[k] + ': ' + fR(l[k]); }).join(' · '); };
-
-  // 1) Barra única: quanto já entrou e quanto falta
-  var barra = '';
-  if (chaves.length > 1 && T.total > 0.009) {
-    barra = '<div class="graf larga"><div class="gt">' + (sit === 'tudo' ? 'Quanto já entrou e quanto falta' : 'Do que falta entrar') + '</div>' + legenda + '<div class="seg">' + chaves.filter(function(k) { return T[k] > 0.009; }).map(function(k) {
-      return '<div style="flex:' + T[k] + ' 1 0;background:' + FIN_REL_COR[k] + ';color:' + (k === 'pendente' ? '#222' : '#fff') + '" title="' + FIN_REL_ROT[k] + ': ' + fR(T[k]) + '">' + (T[k] / T.total >= 0.07 ? pct(T[k]) : '') + '</div>';
-    }).join('') + '</div></div>';
-  }
-
-  // 2) Por período do evento
-  var fx = _finRelFaixas(evs), colunas = '';
-  fx.faixas.forEach(function(f) {
-    chaves.concat('total').forEach(function(k) { f[k] = _finRelR2(evs.reduce(function(s, l) { return s + (l.data >= f.de && l.data <= f.ate ? l[k] : 0); }, 0)); });
-  });
-  var maxF = Math.max.apply(null, fx.faixas.map(function(f) { return f.total; }).concat(0));
-  if (fx.faixas.length > 1 && maxF > 0) {
-    colunas = '<div class="graf"><div class="gt">' + fx.titulo + '</div>' + legenda + '<div class="cols">' + fx.faixas.map(function(f) {
-      var ks = chaves.filter(function(k) { return f[k] > 0.009; });
-      return '<div class="col" title="' + f.rot + ' · ' + dica(f) + '"><div class="cv">' + (f.total > 0.009 ? _finRelCompacto(f.total) : '—') + '</div>' +
-        '<div class="cb" style="height:' + (f.total > 0.009 ? Math.max(3, Math.round(f.total / maxF * 110)) : 0) + 'px">' +
-          ks.slice().reverse().map(function(k) { return '<div style="flex:' + f[k] + ' 1 0;background:' + FIN_REL_COR[k] + '"></div>'; }).join('') + '</div>' +
-        '<div class="cr">' + f.rot + '</div></div>';
-    }).join('') + '</div></div>';
-  }
-
-  // 3) Maiores: quem mais deve (ou quem mais pagou, no filtro "só o recebido")
-  var ksR = sit === 'recebido' ? ['recebido'] : ['atrasado', 'pendente'].filter(function(k) { return chaves.indexOf(k) !== -1; });
-  var rank = evs.map(function(l) { return { l: l, v: _finRelR2(ksR.reduce(function(s, k) { return s + l[k]; }, 0)) }; })
-    .filter(function(x) { return x.v > 0.009; }).sort(function(a, b) { return b.v - a.v; });
-  var top = rank.slice(0, 8), resto = rank.slice(8), ranking = '';
-  if (top.length) {
-    ranking = '<div class="graf"><div class="gt">' + (sit === 'recebido' ? 'Maiores recebimentos' : 'Quem falta pagar') + '</div>' +
-      (ksR.length > 1 ? '<div class="leg">' + ksR.map(function(k) { return '<span><i style="background:' + FIN_REL_COR[k] + '"></i>' + FIN_REL_ROT[k] + '</span>'; }).join('') + '</div>' : '') +
-      top.map(function(x) {
-        return '<div class="hb" title="' + _finRelEsc(x.l.nome).replace(/"/g, '&quot;') + ' · ' + dica(x.l) + '"><div class="hn">' + _finRelEsc(x.l.nome) + '</div><div class="ht"><div class="hs" style="width:' + Math.max(1, x.v / top[0].v * 100).toFixed(1) + '%">' +
-          ksR.filter(function(k) { return x.l[k] > 0.009; }).map(function(k) { return '<div style="flex:' + x.l[k] + ' 1 0;background:' + FIN_REL_COR[k] + '"></div>'; }).join('') +
-          '</div></div><div class="hv">' + fR(x.v) + '</div></div>';
-      }).join('') +
-      (resto.length ? '<div class="ks">+ ' + nEv(resto.length) + ': ' + fR(resto.reduce(function(s, x) { return s + x.v; }, 0)) + '</div>' : '') + '</div>';
-  }
+  var falta = _finRelR2((T.pendente || 0) + (T.atrasado || 0));
+  var curva = sit === 'tudo' ? _finRelGrafCurva(evs, ['vendido', 'recebido'], 'Vendido e recebido no período', 'Somando evento a evento, pela data da festa')
+    : sit === 'recebido' ? _finRelGrafCurva(evs, [sit], 'Recebido no período', 'Somando evento a evento, pela data da festa') : '';
+  var rosca = _finRelGrafRosca(T, chaves, sit === 'tudo' ? 'Quanto já entrou' : 'Do que falta entrar', _finRelCompacto(falta), 'a receber');
+  var quem = _finRelGrafQuem(evs, sit === 'recebido' ? ['recebido'] : ['atrasado', 'pendente'].filter(function(k) { return chaves.indexOf(k) !== -1; }), sit === 'recebido' ? 'Maiores recebimentos' : 'Quem falta pagar');
 
   // Vendido nem sempre fecha com recebido + a receber: diz por quê.
   var dif = sit === 'tudo' ? _finRelR2(T.vendido - T.total) : 0;
-  var nota = Math.abs(dif) >= 1 ? '<div class="ks">Recebido + a receber dá ' + fR(T.total) + ', ' + fR(Math.abs(dif)) + (dif > 0 ? ' a menos' : ' a mais') + ' que o vendido (ISS retido, desconto ou pagamento a mais, por exemplo). As porcentagens são sobre recebido + a receber.</div>' : '';
-  return '<div class="painel"><div class="kpis">' + tiles + '</div>' + barra + (colunas || ranking ? '<div class="grafs">' + colunas + ranking + '</div>' : '') + nota + '</div>';
+  var nota = Math.abs(dif) >= 1 ? '<div class="ks">Recebido + a receber dá ' + fR(Math.abs(dif)) + (dif > 0 ? ' a menos' : ' a mais') + ' que o vendido (ISS retido, desconto ou pagamento a mais, por exemplo).</div>' : '';
+  var primeira = curva && rosca ? '<div class="grafs">' + curva + rosca + '</div>' + quem : rosca && quem ? '<div class="grafs inv">' + rosca + quem + '</div>' : curva + rosca + quem;
+  return '<div class="painel"><div class="kpis">' + tiles + '</div>' + primeira + nota + '</div>';
+}
+
+// Balão com o valor exato (roda dentro da janela do relatório).
+function _finRelBalao() {
+  var b = document.createElement('div');
+  b.className = 'balao';
+  document.body.appendChild(b);
+  var mostra = function(el, x, y) {
+    b.textContent = el.getAttribute('data-t');
+    b.style.display = 'block';
+    b.style.left = Math.max(8, Math.min(x + 14, innerWidth - b.offsetWidth - 8)) + 'px';
+    b.style.top = Math.max(8, y - b.offsetHeight - 12) + 'px';
+  };
+  document.addEventListener('mousemove', function(e) {
+    var el = e.target.closest && e.target.closest('[data-t]');
+    if (el) mostra(el, e.clientX, e.clientY); else b.style.display = 'none';
+  });
+  document.addEventListener('focusin', function(e) {
+    if (!e.target.hasAttribute('data-t')) return;
+    var r = e.target.getBoundingClientRect();
+    mostra(e.target, r.left + r.width / 2, r.top + 40);
+  });
 }
 
 function _finRelHTML(eventos, dados, cfg) {
@@ -429,24 +500,31 @@ function _finRelHTML(eventos, dados, cfg) {
     'table.grade th.g{text-align:center;border-bottom:1px solid #bbb;color:#2b3b2a;font-size:11px}' +
     'table.grade th.g+th.g,table.grade tr td:nth-child(n+3){border-left:1px solid #eee}' +
     'tr{page-break-inside:avoid}' +
-    '.painel{margin-bottom:18px;padding-right:2px}.painel i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}' +
-    '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}' +
-    '.kpi,.graf{border:1px solid #dedbd2;border-radius:6px;padding:10px 12px;page-break-inside:avoid;break-inside:avoid}' +
-    '.kr{font-size:11px;color:#555}.kv{font-size:19px;font-weight:700;margin:3px 0 2px;white-space:nowrap}.ks{font-size:10px;color:#666;line-height:1.4}' +
-    '.gt{font-size:12px;font-weight:700;margin-bottom:6px}.leg{font-size:10px;color:#555;display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}' +
-    '.larga{margin-bottom:12px}.grafs{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;margin-bottom:8px}.grafs>:only-child{grid-column:1/-1}' +
-    '.seg{display:flex;gap:2px;height:28px}.seg>div{border-radius:4px;font-size:11px;font-weight:700;line-height:28px;padding-left:8px;box-sizing:border-box;min-width:3px}.seg>div:empty{padding:0}' +
-    '.cols{display:flex;gap:4px;align-items:flex-end}.col{flex:1;min-width:0;text-align:center}.cv{font-size:10px;margin-bottom:3px}.cr{font-size:10px;color:#555;border-top:1px solid #bbb;padding-top:4px;white-space:nowrap}' +
-    '.cb{width:24px;max-width:80%;margin:0 auto;display:flex;flex-direction:column;gap:2px;border-radius:4px 4px 0 0;overflow:hidden}' +
-    '.hb{display:grid;grid-template-columns:minmax(0,34%) 1fr auto;gap:8px;align-items:center;margin-bottom:6px;font-size:11px}.hn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hs{display:flex;gap:2px;height:14px;border-radius:0 4px 4px 0;overflow:hidden}.hv{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}' +
-    '@page{size:A4;margin:10mm}@media print{.barra{display:none}body{margin:0}.painel,.painel *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
-    '</style></head><body>' +
+    'body.cg{background:#f4f1eb}.cg .corpo{background:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 6px 20px rgba(60,50,35,.07)}' +
+    '.painel{margin-bottom:14px}.painel i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;flex:none}' +
+    '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:14px}' +
+    '.kpi,.graf{background:#fff;border:1px solid #ebe6dc;border-radius:16px;padding:14px 18px;box-shadow:0 6px 20px rgba(60,50,35,.07);page-break-inside:avoid;break-inside:avoid;min-width:0;box-sizing:border-box;margin-bottom:14px}.kpi{margin:0}' +
+    '.kr{font-size:12px;color:#555}.kv{font-size:24px;font-weight:700;margin:4px 0;white-space:nowrap;letter-spacing:-.3px}.ks{font-size:11px;color:#666;line-height:1.45}.sobe{color:#2c6e43}.desce{color:#b03a28}' +
+    '.gt{font-size:14px;font-weight:700}.gs{font-size:11px;color:#666;margin-top:2px}.leg{font-size:11px;color:#555;display:flex;gap:16px;flex-wrap:wrap;margin:8px 0 10px}' +
+    '.grafs{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:14px}.grafs.inv{grid-template-columns:minmax(0,1fr) minmax(0,1.9fr)}' +
+    '.curva{position:relative;height:190px;margin:16px 8px 0 52px}.curva svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}' +
+    '.ga{position:absolute;left:0;right:0;border-top:1px solid #ece7e0}.ga span{position:absolute;right:100%;margin-right:8px;transform:translateY(-50%);font-size:10px;color:#666;white-space:nowrap}' +
+    '.pt{position:absolute;width:10px;height:10px;border-radius:50%;border:2px solid #fff;transform:translate(-50%,-50%);box-sizing:content-box;margin:0}' +
+    '.eixo{position:relative;height:16px;margin:6px 8px 0 52px;font-size:10px;color:#666}.eixo span{position:absolute;white-space:nowrap}' +
+    '.alvo{position:absolute;top:0;bottom:0;outline:none}.alvo u{display:none;position:absolute;top:0;bottom:0;border-left:1px solid #8d857a}.alvo:hover u,.alvo:focus u{display:block}' +
+    '.rosca{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:12px}.rs{position:relative;width:168px;height:168px}.rs svg{width:100%;height:100%}.rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}.rc b{font-size:15px;white-space:nowrap}.rc span{font-size:10px;color:#666}' +
+    '.rl{width:100%;font-size:12px}.rl>div{display:flex;align-items:center;padding:3px 0}.rl span{flex:1}' +
+    '.hb{display:grid;grid-template-columns:minmax(0,26%) 1fr 92px;gap:12px;align-items:center;padding:5px 0;font-size:12px}.gt+.hb{margin-top:8px}.hn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ht{background:#f4f1eb;border-radius:0 7px 7px 0}.hs{display:flex;gap:2px;height:14px;border-radius:0 7px 7px 0;overflow:hidden}.hv{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}' +
+    '.balao{display:none;position:fixed;z-index:9;background:#fff;border:1px solid #ebe6dc;border-radius:10px;box-shadow:0 8px 24px rgba(60,50,35,.18);padding:8px 12px;font-size:12px;line-height:1.5;white-space:pre-line;pointer-events:none;max-width:300px}' +
+    '@page{size:A4;margin:10mm}@media print{.barra,.balao{display:none!important}body,body.cg{margin:0;background:#fff}.kpi,.graf,.cg .corpo{box-shadow:none}.cg .corpo{padding:0;border-radius:0}.painel{padding-right:2px}.kpis,.grafs{gap:8px;margin-bottom:8px}.kpis{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.kpi{padding:9px 11px}.kv{font-size:17px}.graf{padding:10px 12px;margin-bottom:8px}.grafs .graf{margin-bottom:0}.curva{height:140px}.rs{width:128px;height:128px}.rc b{font-size:13px}.painel,.painel *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+    '</style></head><body' + (cfg.graficos !== false ? ' class="cg"' : '') + '>' +
     '<div class="barra"><button onclick="window.print()">Imprimir</button></div>' +
     '<h1>Relatório de receitas</h1>' +
     '<div class="sub">Eventos: ' + periodo + ' · ' + nomes[cfg.situacao] + (cfg.fechamento ? ' · com Fechamento' : ' · sem Fechamento') +
       (busca ? ' · busca "' + _finRelEsc(busca) + '"' : '') + ' · gerado em ' + agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>' +
-    (cfg.graficos !== false ? _finRelPainel(eventos, cfg) : '') +
-    corpo +
+    (cfg.graficos !== false ? _finRelPainel(eventos, cfg, dados.anterior) : '') +
+    '<div class="corpo">' + corpo + '</div>' +
+    (cfg.graficos !== false ? '<script>(' + _finRelBalao.toString() + ')()<\/script>' : '') +
     '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>' +
     '</body></html>';
 }
