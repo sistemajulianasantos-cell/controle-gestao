@@ -249,7 +249,7 @@ function _finRelGrafCurva(evs, series, titulo, sub) {
   var max = Math.max.apply(null, series.map(function(k) { return ac[k]; }));
   if (!(max > 0)) return '';
   // Eixo com número redondo
-  var bruto = max / 4, pot = Math.pow(10, Math.floor(Math.log(bruto) / Math.LN10));
+  var bruto = max / 3, pot = Math.pow(10, Math.floor(Math.log(bruto) / Math.LN10));
   var passo = [1, 2, 2.5, 5, 10].map(function(m) { return m * pot; }).filter(function(v) { return v >= bruto - 1e-9; })[0];
   var topo = Math.ceil(max / passo - 1e-9) * passo, linhas = '', v;
   for (v = 0; v <= topo + passo / 2; v += passo) linhas += '<div class="ga" style="bottom:' + v / topo * 100 + '%"><span>' + (v ? _finRelCompacto(v).replace('R$ ', '') : '0') + '</span></div>';
@@ -299,7 +299,7 @@ function _finRelGrafQuem(evs, ks, titulo) {
   var rank = evs.map(function(l) { return { l: l, v: _finRelR2(ks.reduce(function(s, k) { return s + l[k]; }, 0)) }; })
     .filter(function(x) { return x.v > 0.009; }).sort(function(a, b) { return b.v - a.v; });
   if (rank.length < 2) return ''; // um só: a tabela já mostra
-  var top = rank.slice(0, 6), resto = rank.slice(6);
+  var top = rank.slice(0, 5), resto = rank.slice(5);
   return '<div class="graf"><div class="gt">' + titulo + '</div>' + _finRelLegenda(ks) + top.map(function(x) {
     return '<div class="hb" data-t="' + _finRelAttr(x.l.nome + ' · ' + (fd(x.l.data) || 'sem data') + '\n' + ks.filter(function(k) { return x.l[k] > 0.009; }).map(function(k) { return FIN_REL_ROT[k] + ': ' + fR(x.l[k]); }).join('\n')) + '">' +
       '<div class="hn">' + _finRelEsc(x.l.nome) + '</div><div class="ht"><div class="hs" style="width:' + Math.max(1.5, x.v / top[0].v * 100).toFixed(1) + '%">' +
@@ -352,8 +352,10 @@ function _finRelPainel(eventos, cfg, ant) {
   // Vendido nem sempre fecha com recebido + a receber: diz por quê.
   var dif = sit === 'tudo' ? _finRelR2(T.vendido - T.total) : 0;
   var nota = Math.abs(dif) >= 1 ? '<div class="ks">Recebido + a receber dá ' + fR(Math.abs(dif)) + (dif > 0 ? ' a menos' : ' a mais') + ' que o vendido (ISS retido, desconto ou pagamento a mais, por exemplo).</div>' : '';
-  var primeira = curva && rosca ? '<div class="grafs">' + curva + rosca + '</div>' + quem : rosca && quem ? '<div class="grafs inv">' + rosca + quem + '</div>' : curva + rosca + quem;
-  return '<div class="painel"><div class="kpis">' + tiles + '</div>' + primeira + nota + '</div>';
+  // Uma faixa só, baixa (ela achou grande quando cada gráfico tinha a sua linha).
+  var quadros = [curva, rosca, quem].filter(Boolean);
+  var faixa = quadros.length ? '<div class="grafs g' + quadros.length + '">' + quadros.join('') + '</div>' : '';
+  return '<div class="painel"><div class="kpis">' + tiles + '</div>' + faixa + nota + '</div>';
 }
 
 // Balão com o valor exato (roda dentro da janela do relatório).
@@ -502,21 +504,21 @@ function _finRelHTML(eventos, dados, cfg) {
     'tr{page-break-inside:avoid}' +
     'body.cg{background:#f4f1eb}.cg .corpo{background:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 6px 20px rgba(60,50,35,.07)}' +
     '.painel{margin-bottom:14px}.painel i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;flex:none}' +
-    '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:14px}' +
-    '.kpi,.graf{background:#fff;border:1px solid #ebe6dc;border-radius:16px;padding:14px 18px;box-shadow:0 6px 20px rgba(60,50,35,.07);page-break-inside:avoid;break-inside:avoid;min-width:0;box-sizing:border-box;margin-bottom:14px}.kpi{margin:0}' +
-    '.kr{font-size:12px;color:#555}.kv{font-size:24px;font-weight:700;margin:4px 0;white-space:nowrap;letter-spacing:-.3px}.ks{font-size:11px;color:#666;line-height:1.45}.sobe{color:#2c6e43}.desce{color:#b03a28}' +
-    '.gt{font-size:14px;font-weight:700}.gs{font-size:11px;color:#666;margin-top:2px}.leg{font-size:11px;color:#555;display:flex;gap:16px;flex-wrap:wrap;margin:8px 0 10px}' +
-    '.grafs{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:14px}.grafs.inv{grid-template-columns:minmax(0,1fr) minmax(0,1.9fr)}' +
-    '.curva{position:relative;height:190px;margin:16px 8px 0 52px}.curva svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}' +
+    '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}' +
+    '.kpi,.graf{background:#fff;border:1px solid #ebe6dc;border-radius:12px;padding:10px 14px;box-shadow:0 3px 12px rgba(60,50,35,.06);page-break-inside:avoid;break-inside:avoid;min-width:0;box-sizing:border-box}' +
+    '.kr{font-size:11px;color:#555}.kv{font-size:18px;font-weight:700;margin:2px 0;white-space:nowrap;letter-spacing:-.3px}.ks{font-size:11px;color:#666;line-height:1.45}.sobe{color:#2c6e43}.desce{color:#b03a28}' +
+    '.gt{font-size:12px;font-weight:700}.gs{font-size:10px;color:#666;margin-top:1px}.leg{font-size:10px;color:#555;display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 6px}' +
+    '.grafs{display:grid;gap:10px;margin-bottom:10px}.g1{max-width:560px}.g2{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);max-width:1000px}.g3{grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr) minmax(0,1.25fr)}@media (max-width:1000px){.g3{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.g3>:last-child{grid-column:1/-1}}' +
+    '.curva{position:relative;height:92px;margin:10px 8px 0 46px}.curva svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}' +
     '.ga{position:absolute;left:0;right:0;border-top:1px solid #ece7e0}.ga span{position:absolute;right:100%;margin-right:8px;transform:translateY(-50%);font-size:10px;color:#666;white-space:nowrap}' +
-    '.pt{position:absolute;width:10px;height:10px;border-radius:50%;border:2px solid #fff;transform:translate(-50%,-50%);box-sizing:content-box;margin:0}' +
-    '.eixo{position:relative;height:16px;margin:6px 8px 0 52px;font-size:10px;color:#666}.eixo span{position:absolute;white-space:nowrap}' +
+    '.pt{position:absolute;width:8px;height:8px;border-radius:50%;border:2px solid #fff;transform:translate(-50%,-50%);box-sizing:content-box;margin:0}' +
+    '.eixo{position:relative;height:16px;margin:4px 8px 0 46px;font-size:10px;color:#666}.eixo span{position:absolute;white-space:nowrap}' +
     '.alvo{position:absolute;top:0;bottom:0;outline:none}.alvo u{display:none;position:absolute;top:0;bottom:0;border-left:1px solid #8d857a}.alvo:hover u,.alvo:focus u{display:block}' +
-    '.rosca{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:12px}.rs{position:relative;width:168px;height:168px}.rs svg{width:100%;height:100%}.rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}.rc b{font-size:15px;white-space:nowrap}.rc span{font-size:10px;color:#666}' +
-    '.rl{width:100%;font-size:12px}.rl>div{display:flex;align-items:center;padding:3px 0}.rl span{flex:1}' +
-    '.hb{display:grid;grid-template-columns:minmax(0,26%) 1fr 92px;gap:12px;align-items:center;padding:5px 0;font-size:12px}.gt+.hb{margin-top:8px}.hn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ht{background:#f4f1eb;border-radius:0 7px 7px 0}.hs{display:flex;gap:2px;height:14px;border-radius:0 7px 7px 0;overflow:hidden}.hv{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}' +
+    '.rosca{display:flex;align-items:center;gap:16px;margin-top:8px}.rs{position:relative;width:116px;height:116px;flex:none}.rs svg{width:100%;height:100%}.rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}.rc b{font-size:12px;white-space:nowrap}.rc span{font-size:9px;color:#666}' +
+    '.rl{flex:1;min-width:0;font-size:11px}.rl>div{display:flex;align-items:center;padding:3px 0}.rl span{flex:1}' +
+    '.hb{display:grid;grid-template-columns:minmax(0,34%) 1fr 78px;gap:10px;align-items:center;padding:2px 0;font-size:11px}.gt+.hb{margin-top:8px}.hn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ht{background:#f4f1eb;border-radius:0 7px 7px 0}.hs{display:flex;gap:2px;height:10px;border-radius:0 7px 7px 0;overflow:hidden}.hv{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}' +
     '.balao{display:none;position:fixed;z-index:9;background:#fff;border:1px solid #ebe6dc;border-radius:10px;box-shadow:0 8px 24px rgba(60,50,35,.18);padding:8px 12px;font-size:12px;line-height:1.5;white-space:pre-line;pointer-events:none;max-width:300px}' +
-    '@page{size:A4;margin:10mm}@media print{.barra,.balao{display:none!important}body,body.cg{margin:0;background:#fff}.kpi,.graf,.cg .corpo{box-shadow:none}.cg .corpo{padding:0;border-radius:0}.painel{padding-right:2px}.kpis,.grafs{gap:8px;margin-bottom:8px}.kpis{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.kpi{padding:9px 11px}.kv{font-size:17px}.graf{padding:10px 12px;margin-bottom:8px}.grafs .graf{margin-bottom:0}.curva{height:140px}.rs{width:128px;height:128px}.rc b{font-size:13px}.painel,.painel *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+    '@page{size:A4;margin:10mm}@media print{.barra,.balao{display:none!important}body,body.cg{margin:0;background:#fff}.kpi,.graf,.cg .corpo{box-shadow:none}.cg .corpo{padding:0;border-radius:0}.painel{padding-right:2px}.kpis,.grafs{gap:8px;margin-bottom:8px}.kpis{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}.kpi{padding:7px 10px}.kv{font-size:15px}.graf{padding:8px 11px}.curva{height:78px}.rs{width:100px;height:100px}.rc b{font-size:11px}.rosca{gap:10px}.rl{font-size:10px}.painel,.painel *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
     '</style></head><body' + (cfg.graficos !== false ? ' class="cg"' : '') + '>' +
     '<div class="barra"><button onclick="window.print()">Imprimir</button></div>' +
     '<h1>Relatório de receitas</h1>' +
