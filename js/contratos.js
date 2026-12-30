@@ -1554,6 +1554,7 @@ function abrirModalConferirValores() {
     // parcela pode ser null (falta lançar) ou o registro do Financeiro (diverge)
     var chk = 'cv-' + d.contrato.id + '-' + tipo;
     var esperado = tipo === 'p20' ? d.esperadoP20 : d.esperadoP80;
+    if (parcela && typeof _finIss === 'function') esperado = Math.round((esperado - _finIss(parcela)) * 100) / 100; // ISS retido na NF
     var falta = tipo === 'p20' ? d.faltaP20 : d.faltaP80;
     var pago = parcela && parcela.status === 'pago';
     var descricaoTag = falta
@@ -1616,6 +1617,8 @@ function confirmarCorrecaoValoresContratos() {
         var p = tipo === 'p20' ? d.g.p20 : d.g.p80;
         // Guarda o valor anterior no próprio registro — nada some, só fica marcado.
         if (!p.historicoCorrecaoValor) p.historicoCorrecaoValor = [];
+        // ISS retido na NF conta na conferência, mas não é dinheiro recebido.
+        esperado = Math.round((esperado - (typeof _finIss === 'function' ? _finIss(p) : 0)) * 100) / 100;
         p.historicoCorrecaoValor.push({ de: p.valorNum || 0, para: esperado, em: new Date().toISOString() });
         p.valorNum = esperado;
         p.valor = fmt(esperado);

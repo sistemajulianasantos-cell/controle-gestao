@@ -216,7 +216,7 @@ function _finAtualizarKpis(filtroIni, filtroFim) {
     if (g.pFch && g.pFch.status === 'pago' && !g.pFch._quitadoPorAjuste) {
       const fchRecord = _finFechamentoDoGrupo(g);
       const valorFechamentoReal = fchRecord ? (fchRecord.totalExtras || 0) : (g.pFch.valorNum || 0);
-      const diferenca = Math.round((valorFechamentoReal - (g.pFch.valorNum || 0)) * 100) / 100;
+      const diferenca = Math.round((valorFechamentoReal - (g.pFch.valorNum || 0) - _finIss(g.pFch)) * 100) / 100;
       if (Math.abs(diferenca) > 0.01) {
         const aprovada = fchRecord?.divergenciaAprovada && Math.abs(fchRecord.divergenciaAprovada.diferenca - diferenca) < 0.01;
         if (!aprovada) fechamentosDivergentes++;
@@ -291,7 +291,8 @@ function _finAtualizarKpis(filtroIni, filtroFim) {
       const registros = (c.id && porContratoId[c.id]) || porNomeData[chave] || [];
       const pago = registros.filter(f => f.status === 'pago').reduce((s, f) => s + (f.valorNum || 0), 0);
       recebido += pago;
-      const restante = Math.max(0, Math.round((valorContrato - pago) * 100) / 100);
+      const iss = registros.reduce((s, f) => s + _finIss(f), 0); // retido na NF: não entra no caixa, mas quita
+      const restante = Math.max(0, Math.round((valorContrato - pago - iss) * 100) / 100);
       // Sem parcela (ou só parcelas zeradas): vale o valor integral, vencendo
       // 7 dias antes do evento.
       const semParcela = !registros.some(f => (Number(f.valorNum) || 0) > 0 || f.status === 'pago');
@@ -641,7 +642,7 @@ function _finParcelasJuntaveis(extratoId) {
   if (!extratoId) return [];
   const lista = (D.financeiro || []).filter(f =>
     f.status === 'pago' && f.extratoId === extratoId && !f.isRecebidoAMais && !f.isFechamento && !f.juntadas &&
-    !f.aprovacaoPendente && !f.comprovante && !f.temComprovante &&
+    !f.aprovacaoPendente && !f.comprovante && !f.temComprovante && !f.issRetido &&
     !(f.excedente && f.excedente.status !== 'pendente') && !(f._ajustes || []).length &&
     (f.extratoParciais || [extratoId]).every(id => id === extratoId));
   // Todas do mesmo contrato.
@@ -714,7 +715,8 @@ function _finOrganizarAnalise(c) {
   const extrato = D.extratoBancario || [];
   const pixIds = {};
   for (const f of parcelas) {
-    if (f.isRecebidoAMais || f.aprovacaoPendente || f.comprovante || f.temComprovante) return null;
+    // ISS retido: a soma dos PIX é menor que o contrato e está certo — não reorganiza.
+    if (f.isRecebidoAMais || f.aprovacaoPendente || f.comprovante || f.temComprovante || f.issRetido) return null;
     if (f.excedente && f.excedente.status === 'receita') return null;
     const ids = [].concat(f.extratoId ? [f.extratoId] : [], f.extratoParciais || []);
     if (f.status === 'pago' && !ids.length && !f._quitadoPorAjuste) return null; // pago à mão: não mexe
@@ -968,8 +970,8 @@ function _finTodasDivergenciasValor() {
     const esperadoP80 = Math.round(valorContrato * 0.8 * 100) / 100;
     const faltaP20 = !g || !g.p20;
     const faltaP80 = !g || !g.p80;
-    const p20Diverge = !faltaP20 && Math.abs((g.p20.valorNum || 0) - esperadoP20) > 0.01;
-    const p80Diverge = !faltaP80 && Math.abs((g.p80.valorNum || 0) - esperadoP80) > 0.01;
+    const p20Diverge = !faltaP20 && Math.abs((g.p20.valorNum || 0) + _finIss(g.p20) - esperadoP20) > 0.01;
+    const p80Diverge = !faltaP80 && Math.abs((g.p80.valorNum || 0) + _finIss(g.p80) - esperadoP80) > 0.01;
 
     if (faltaP20 || faltaP80 || p20Diverge || p80Diverge) {
       resultado.push({ contrato: c, valorContrato, esperadoP20, esperadoP80, faltaP20, faltaP80, p20Diverge, p80Diverge, g });
@@ -1109,6 +1111,7 @@ function rFinanceiro() {
       statusCell = `
         <span class="tag" style="background:var(--amber-bg);color:var(--amber)">⚠ Aguardando aprovação</span>
         <div style="font-size:10px;color:var(--text3);margin-top:3px">pago ${fR(f.aprovacaoPendente.valorPago)} · previsto ${fR(f.valorOriginal)}</div>
+        ${_finIssHTML(f.aprovacaoPendente)}
       `;
     } else if (semCobranca) {
       statusCell = `<span class="tag tag-green">Sem cobrança</span>`;
@@ -1120,6 +1123,7 @@ function rFinanceiro() {
         ${f.status==='pago' && f.dataPagamento ? `<div style="font-size:10px;color:var(--text3);margin-top:3px">${fd(f.dataPagamento)}${f.formaPagamento ? ' · ' + (FORMAS_PAGAMENTO[f.formaPagamento]||f.formaPagamento) : ''}</div>` : ''}
         ${f.status==='pago' && (f.comprovante || f.temComprovante) ? `<button class="btn-sm" onclick="verComprovante('${f.id}')" style="font-size:9px;padding:1px 6px;margin-top:3px" title="Ver comprovante">📎 Comprovante</button>` : ''}
         ${f.status==='pago' && !(f.comprovante || f.temComprovante) && (f.extratoId || (f.extratoParciais || []).length) ? `<button class="btn-sm" onclick="${typeof concAbrirPrintExtrato === 'function' ? 'concAbrirPrintExtrato' : 'finDetalheParcela'}('${f.id}')" style="font-size:9px;padding:1px 6px;margin-top:3px" title="Print do extrato com o PIX desta parcela">📎 Comprovante (extrato)</button>` : ''}
+        ${_finIssHTML(f)}
         ${_finExcedenteHTML(f)}
       `;
     }
@@ -1378,7 +1382,7 @@ function rFinanceiroSintetico() {
     // uma quitação legítima, não entra nessa comparação (senão "falta" sempre).
     const fchRecord          = _finFechamentoDoGrupo(g);
     const valorFechamentoReal = fchRecord ? (fchRecord.totalExtras || 0) : (g.pFch?.valorNum || 0);
-    const diferencaFechamento = g.pFch ? Math.round((valorFechamentoReal - (g.pFch.valorNum || 0)) * 100) / 100 : 0;
+    const diferencaFechamento = g.pFch ? Math.round((valorFechamentoReal - (g.pFch.valorNum || 0) - _finIss(g.pFch)) * 100) / 100 : 0;
     const faltaFechamento    = g.pFch && g.pFch.status === 'pago' && !g.pFch._quitadoPorAjuste && Math.abs(diferencaFechamento) > 0.01;
     const fchDivergAprovada  = faltaFechamento && fchRecord?.divergenciaAprovada
       && Math.abs(fchRecord.divergenciaAprovada.diferenca - diferencaFechamento) < 0.01;
@@ -1413,7 +1417,8 @@ function rFinanceiroSintetico() {
     // O que não vai entrar: total − recebido − o que ainda está pendente
     // (ex.: pagamento menor aprovado como valor final, parcelas somando menos).
     const aReceber = todas.filter(p => p.status !== 'pago').reduce((s, p) => s + (Number(p.valorNum) || 0), 0);
-    const abaixo = Math.round((total - recebido - aReceber) * 100) / 100;
+    const issRetido = Math.round(todas.reduce((s, p) => s + _finIss(p), 0) * 100) / 100;
+    const abaixo = Math.round((total - recebido - aReceber - issRetido) * 100) / 100;
     // Situação do evento pro filtro de botões.
     const venceHoje = todas.some(p => p && p.status === 'pendente' && !quitado(p) && _finVencimentoEfetivo(p) === hoje);
     const sitEv = temAtras ? 'atrasado' : venceHoje ? 'hoje' : (todoPago ? 'pago' : 'avencer');
@@ -1422,7 +1427,8 @@ function rFinanceiroSintetico() {
     if (_finFiltroSit && _finFiltroSit !== sitEv && !(_finFiltroSit === 'pendencia' && comPendencia)) return;
 
     const recebidoHTML = recebido > 0
-      ? `<div style="font-size:10px;font-weight:600;color:var(--text3);margin-top:2px">recebido ${fR(recebido)}</div>`
+      ? `<div style="font-size:10px;font-weight:600;color:var(--text3);margin-top:2px">recebido ${fR(recebido)}</div>` +
+        (issRetido > 0 ? `<div style="font-size:10px;font-weight:600;color:var(--text3)">ISS retido ${fR(issRetido)}</div>` : '')
       : '';
 
     const tr = document.createElement('tr');
@@ -1491,8 +1497,8 @@ function _finListaDetalhada(parcelas, hoje) {
       ? { cor: 'var(--text3)', bg: 'var(--border)', txt: 'PIX sem vínculo' } : _finSituacaoParcela(f, hoje);
     const venc = _finVencimentoEfetivo(f);
     const previsto = f.isRecebidoAMais ? '—' : fR(f.valorOriginal !== undefined ? f.valorOriginal : f.valorNum);
-    const pago = f.status === 'pago' ? fR(f.valorPago != null ? f.valorPago : f.valorNum)
-      : f.aprovacaoPendente ? fR(f.aprovacaoPendente.valorPago) + '<div style="font-size:10px;color:var(--amber)">aguardando aprovação</div>'
+    const pago = f.status === 'pago' ? fR(f.valorPago != null ? f.valorPago : f.valorNum) + _finIssHTML(f)
+      : f.aprovacaoPendente ? fR(f.aprovacaoPendente.valorPago) + _finIssHTML(f.aprovacaoPendente) + '<div style="font-size:10px;color:var(--amber)">aguardando aprovação</div>'
       : Number(f.recebidoParcial) ? fR(f.recebidoParcial) + '<div style="font-size:10px;color:var(--text3)">parcial · falta ' + fR((Number(f.valorNum) || 0) - Number(f.recebidoParcial)) + '</div>' : '—';
     const pagoEm = f.status === 'pago' && f.dataPagamento ? fd(f.dataPagamento) + (f.formaPagamento ? ' · ' + (FORMAS_PAGAMENTO[f.formaPagamento] || f.formaPagamento) : '') + (f._quitadoPorAjuste ? '<div style="font-size:10px;color:var(--text3)">quitada por valor a mais</div>' : '') : '—';
     const exc = f.excedente;
@@ -1506,6 +1512,7 @@ function _finListaDetalhada(parcelas, hoje) {
       acoes = souAdmin ? btn('Aprovar', `aprovarPagamentoMenor('${f.id}')`, 'background:var(--green-bg);color:var(--green)') + ' ' + btn('Rejeitar', `rejeitarPagamentoMenor('${f.id}')`, 'background:var(--bg2);color:var(--red)') : '<span style="font-size:10px;color:var(--text3)">aguardando admin</span>';
     } else if (f.status === 'pago') {
       if (exc && exc.status === 'pendente' && souAdmin) acoes += btn('Abater', `finExcedenteAbater('${f.id}')`) + ' ' + btn('Manter como receita', `finExcedenteManter('${f.id}')`) + ' ';
+      if (_finPodeInformarIss(f)) acoes += btn(f.issRetido ? 'Alterar ISS' : 'Informar ISS retido', `finIssAbrir('${f.id}')`) + ' ';
       acoes += btn('Desfazer', `marcarPendente('${f.id}')`, 'background:var(--bg2);color:var(--red)');
     } else if (f.valorNum) {
       acoes = btn('Recebido', `abrirModalPagamento('${f.id}')`, 'background:var(--green-bg);color:var(--green)');
@@ -1656,7 +1663,7 @@ function _finSituacaoClara(c, g) {
   const valor = c ? _finValorDoContrato(c) : parcelas.reduce((s, p) => s + (Number(p.valorOriginal !== undefined ? p.valorOriginal : p.valorNum) || 0), 0);
   const recebido = Math.round(parcelas.filter(p => p.status === 'pago')
     .reduce((s, p) => s + (p.valorPago != null ? Number(p.valorPago) || 0 : Number(p.valorNum) || 0), 0) * 100) / 100;
-  const falta = Math.round((valor - recebido) * 100) / 100;
+  const falta = Math.round((valor - recebido - parcelas.reduce((s, p) => s + _finIss(p), 0)) * 100) / 100;
   const pendentes = parcelas.filter(p => p.status !== 'pago');
   if (!(valor > 0)) return '';
   // Quitado não leva frase (pedido 12-07) — só o que pede atenção.
@@ -1752,6 +1759,7 @@ function finDetalheParcela(id) {
       : '<span style="font-size:12px;color:var(--text3)">Aguardando o administrador aprovar o valor menor.</span>';
   } else if (f.status === 'pago') {
     if (exc && exc.status === 'pendente' && souAdmin) acoes += `<button class="btn" onclick="${fechar}finExcedenteAbater('${f.id}')" style="background:var(--bg3)">Abater ${fR(exc.valor)} nas próximas</button><button class="btn" onclick="${fechar}finExcedenteManter('${f.id}')" style="background:var(--bg3)">Manter como receita</button>`;
+    if (_finPodeInformarIss(f)) acoes += `<button class="btn" onclick="${fechar}finIssAbrir('${f.id}')" style="background:var(--bg3)">${f.issRetido ? 'Alterar ISS retido' : 'Informar ISS retido'}</button>`;
     acoes += `<button class="btn" onclick="${fechar}marcarPendente('${f.id}')" style="background:var(--bg3);color:var(--red)">Desfazer pagamento</button>`;
   } else {
     acoes = `<button class="btn btn-green" onclick="${fechar}abrirModalPagamento('${f.id}')">Registrar recebimento</button>`;
@@ -1763,6 +1771,7 @@ function finDetalheParcela(id) {
     linha('Valor previsto', fR(f.valorOriginal !== undefined ? f.valorOriginal : f.valorNum)) +
     linha('Vencimento', venc ? fd(venc) + (!f.vencimento ? ' (estimado)' : '') : '') +
     linha('Valor pago', f.status === 'pago' ? fR(f.valorPago != null ? f.valorPago : f.valorNum) : (f.aprovacaoPendente ? fR(f.aprovacaoPendente.valorPago) + ' (aguardando aprovação)' : '')) +
+    linha('ISS retido na NF', _finIssTexto(f.issRetido || (f.aprovacaoPendente && f.aprovacaoPendente.issRetido))) +
     linha('Pago em', f.status === 'pago' && f.dataPagamento ? fd(f.dataPagamento) + (f.formaPagamento ? ' · ' + (FORMAS_PAGAMENTO[f.formaPagamento] || f.formaPagamento) : '') : '') +
     linha('Recebido em PIX parciais', Number(f.recebidoParcial) && f.status !== 'pago' ? fR(f.recebidoParcial) + ' — falta ' + fR((Number(f.valorNum) || 0) - Number(f.recebidoParcial)) : '') +
     linha('Pago a mais', exc ? fR(exc.valor) + ' — ' + (exc.status === 'pendente' ? '<span style="color:var(--amber)">aguardando decisão</span>' : exc.status === 'receita' ? 'mantido como receita' + (exc.motivo ? ' (' + esc(exc.motivo) + ')' : '') : 'abatido nas próximas parcelas') : '') +
@@ -1868,6 +1877,8 @@ function abrirModalPagamento(id) {
   document.getElementById('pag-modal-esperado').textContent = 'Valor previsto desta parcela: ' + fR(f.valorNum);
   document.getElementById('pag-modal-data').value = new Date().toISOString().slice(0, 10);
   document.getElementById('pag-modal-valor').value = (f.valorNum || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+  document.getElementById('pag-modal-iss').value = '';
+  document.getElementById('pag-modal-nf').value = '';
   document.getElementById('pag-modal-forma').value = '';
   document.getElementById('pag-modal-comprovante-input').value = '';
   document.getElementById('pag-modal-comprovante-b64').value = '';
@@ -2079,6 +2090,9 @@ async function confirmarPagamento() {
   if (!dataPagamento) { alert2('Informe a data do pagamento.', 'error'); return; }
   const valorPago = parseFloat(valorStr.replace(/\./g, '').replace(',', '.'));
   if (!valorPago || valorPago <= 0) { alert2('Informe um valor pago válido.', 'error'); return; }
+  const lidoIss = _finIssLer(document.getElementById('pag-modal-iss').value, document.getElementById('pag-modal-nf').value,
+    (f.valorOriginal !== undefined ? Number(f.valorOriginal) : Number(f.valorNum) || 0) - valorPago);
+  if (lidoIss.erro) { alert2(lidoIss.erro, 'error'); return; }
   if (!formaPagamento) { alert2('Selecione a forma de pagamento.', 'error'); return; }
   // Pagamento em dinheiro costuma não ter comprovante — só exige anexo para as demais formas
   if (!comprovante && formaPagamento !== 'dinheiro') { alert2('Anexe o comprovante de pagamento.', 'error'); return; }
@@ -2095,7 +2109,7 @@ async function confirmarPagamento() {
     if (!comprovanteSalvo) avisoComprovante = ' ⚠️ O comprovante NÃO pôde ser salvo (erro acima) — anexe de novo quando o problema for resolvido.';
   }
 
-  const r = _finAplicarPagamento(f, { valorPago, dataPagamento, formaPagamento, temComprovante: comprovanteSalvo, comprovanteTipo, comprovanteNome });
+  const r = _finAplicarPagamento(f, { valorPago, dataPagamento, formaPagamento, temComprovante: comprovanteSalvo, comprovanteTipo, comprovanteNome, issRetido: lidoIss.iss });
   sv('financeiro');
   closeM('mpagamento');
   _finRefresh();
@@ -2146,9 +2160,10 @@ function _finAplicarPagamento(f, p) {
       valorPago, dataPagamento, formaPagamento, temComprovante: comprovanteSalvo, comprovanteTipo, comprovanteNome,
       registradoPor: (typeof perfilAtual !== 'undefined' && perfilAtual) || '',
       registradoEm: new Date().toISOString(),
+      issRetido: p.issRetido || null,
     };
     return { aguardandoAprovacao: true, ehErro: true,
-      msg: `Valor pago (${fR(valorPago)}) é menor que o previsto (${fR(f.valorOriginal)}). Enviado para aprovação do administrador — só fica quitado depois da liberação.` };
+      msg: `Valor pago (${fR(valorPago)}) é menor que o previsto (${fR(f.valorOriginal)})${p.issRetido ? ', com ' + fR(p.issRetido.valor) + ' de ISS retido' : ''}. Enviado para aprovação do administrador — só fica quitado depois da liberação.` };
   }
 
   f.status           = 'pago';
@@ -2161,6 +2176,7 @@ function _finAplicarPagamento(f, p) {
   f.comprovanteTipo    = comprovanteTipo;
   f.comprovanteNome    = comprovanteNome;
   f.aprovacaoPendente  = null;
+  f.issRetido          = p.issRetido || null;
   _finSincronizarStatusFechamento(f);
 
   // Pagou a mais: NÃO abate sozinho em nada (pedido dela 10-26 — não dá pra
@@ -2179,7 +2195,9 @@ function _finAplicarPagamento(f, p) {
     msg = `Pagamento registrado com ${fR(diff)} a mais que o previsto. O excedente NÃO foi abatido em nenhuma parcela — ficou sinalizado para o administrador decidir (abater em outra parcela ou manter como receita).`;
     ehErro = true;
   } else if (diff < 0) {
-    msg = `Pagamento registrado com valor abaixo do previsto (faltam ${fR(-diff)}), autorizado como administrador.`;
+    const falta = Math.round((-diff - _finIss(f)) * 100) / 100;
+    msg = !f.issRetido ? `Pagamento registrado com valor abaixo do previsto (faltam ${fR(-diff)}), autorizado como administrador.`
+      : `Pagamento registrado com ${fR(f.issRetido.valor)} de ISS retido.` + (falta > 0.009 ? ` Ainda faltam ${fR(falta)} para o valor previsto.` : ' Parcela quitada.');
   }
   return { msg, ehErro, aguardandoAprovacao: false };
 }
@@ -2196,13 +2214,15 @@ function aprovarPagamentoMenor(id) {
 
   const motivo = prompt(
     `Aprovar pagamento abaixo do valor previsto?\n\n` +
-    `Valor previsto: ${fR(f.valorOriginal)}\nValor pago: ${fR(p.valorPago)}\nDiferença: ${fR(p.valorPago - f.valorOriginal)}\n\n` +
+    `Valor previsto: ${fR(f.valorOriginal)}\nValor pago: ${fR(p.valorPago)}\n${p.issRetido ? 'ISS retido na NF: ' + _finIssTexto(p.issRetido) + '\n' : ''}Diferença: ${fR(p.valorPago + (p.issRetido ? p.issRetido.valor : 0) - f.valorOriginal)}\n\n` +
     `Essa diferença será aceita como definitiva — nenhum valor será cobrado a mais em outra parcela.\n\n` +
-    `Informe o motivo da aprovação (obrigatório):`
+    `Informe o motivo da aprovação (obrigatório):`,
+    p.issRetido ? 'ISS retido' + (p.issRetido.nf ? ' na NF ' + p.issRetido.nf : ' na NF') : ''
   );
   if (motivo === null) return;
   if (!motivo.trim()) { alert2('É necessário informar um motivo para aprovar.', 'error'); return; }
 
+  f.issRetido          = p.issRetido || null;
   f.status           = 'pago';
   f.dataPagamento     = p.dataPagamento;
   f.valorPago         = p.valorPago;
@@ -2306,10 +2326,86 @@ function _finAbsorverExcedentesTodos(forcar) {
   if (n) sv('financeiro');
 }
 
+// ── ISS RETIDO NA NF (pedido 12-30) ─────────────────────────────────────────
+// Cliente que recebe NF pode reter o ISS e depositar o líquido. valorPago
+// continua sendo só o que entrou no banco (caixa e extrato batem); o imposto
+// fica em f.issRetido { valor, nf, por, em } e conta para quitar a parcela.
+// Nunca é deduzido sozinho: alguém informa e o administrador confirma.
+function _finIss(f) { return f && f.status === 'pago' && f.issRetido ? Number(f.issRetido.valor) || 0 : 0; }
+function _finIssTexto(iss) {
+  return iss && Number(iss.valor) ? fR(iss.valor) + (iss.nf ? ' (NF ' + String(iss.nf).replace(/&/g, '&amp;').replace(/</g, '&lt;') + ')' : '') : '';
+}
+function _finIssHTML(f) {
+  const t = _finIssTexto(f && f.issRetido);
+  return t ? `<div style="font-size:10px;color:var(--text3)">+ ISS retido ${t}</div>` : '';
+}
+// O que falta da parcela paga (sem contar o ISS já informado).
+function _finFaltaDaParcela(f) {
+  return Math.round(((Number(f.valorOriginal) || 0) - (f.valorPago != null ? Number(f.valorPago) || 0 : Number(f.valorNum) || 0)) * 100) / 100;
+}
+function _finPodeInformarIss(f) {
+  return _finSouAdmin() && f.status === 'pago' && !f.isRecebidoAMais && !f._quitadoPorAjuste && (!!f.issRetido || _finFaltaDaParcela(f) > 0.009);
+}
+// Lê os campos. diferenca = previsto − pago: o ISS não pode passar disso.
+function _finIssLer(txt, nf, diferenca) {
+  txt = String(txt || '').replace(/R\$|\s/g, '');
+  if (!txt) return { iss: null };
+  const valor = Math.round(Number(txt.indexOf(',') >= 0 ? txt.replace(/\./g, '').replace(',', '.') : txt) * 100) / 100;
+  if (!isFinite(valor) || valor < 0) return { erro: 'ISS retido inválido. Use o formato 150,00.' };
+  if (!valor) return { iss: null };
+  if (valor > diferenca + 0.009) return { erro: 'O ISS retido (' + fR(valor) + ') é maior que a diferença entre o previsto e o pago (' + fR(Math.max(0, diferenca)) + '). Em "Valor pago" vai só o que entrou na conta.' };
+  return { iss: { valor, nf: String(nf || '').trim(), por: (typeof perfilAtual !== 'undefined' && perfilAtual) || '', em: new Date().toISOString() } };
+}
+// Parcela já baixada: informa (ou corrige) o ISS sem desfazer o pagamento.
+function finIssAbrir(id) {
+  const f = (D.financeiro || []).find(x => x.id === id);
+  if (!f || !_finPodeInformarIss(f)) return;
+  let el = document.getElementById('mfin-iss');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'modal-overlay';
+    el.id = 'mfin-iss';
+    el.innerHTML = '<div class="modal" style="max-width:440px;width:95%"><div class="modal-head"><span class="modal-title">ISS retido na NF</span>' +
+      '<button class="modal-close" onclick="closeM(\'mfin-iss\')">×</button></div><div id="mfin-iss-corpo" style="padding:14px 18px"></div></div>';
+    document.body.appendChild(el);
+  }
+  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const falta = _finFaltaDaParcela(f);
+  const valor = f.issRetido ? f.issRetido.valor : falta;
+  document.getElementById('mfin-iss-corpo').innerHTML =
+    `<div style="font-size:13px;font-weight:600">${esc((f.evento || f.contrato || '') + ' — ' + (f.descricao || ''))}</div>
+    <div style="font-size:12px;color:var(--text2);margin:6px 0 12px">Previsto ${fR(f.valorOriginal)} · pago ${fR(f.valorPago != null ? f.valorPago : f.valorNum)} · diferença <b>${fR(falta)}</b></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><label class="lbl">ISS retido (R$)</label><input type="text" id="mfin-iss-valor" class="inp" style="width:100%;box-sizing:border-box" value="${(Number(valor) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}"></div>
+      <div><label class="lbl">Número da NF</label><input type="text" id="mfin-iss-nf" class="inp" style="width:100%;box-sizing:border-box" value="${esc(f.issRetido && f.issRetido.nf)}"></div>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:10px">O campo já vem com a diferença. Confira com a NF: se o imposto for menor, o resto continua como diferença. O valor recebido não muda.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      ${f.issRetido ? `<button class="btn" onclick="finIssSalvar('${f.id}', true)" style="background:var(--bg3);color:var(--red)">Remover ISS</button>` : ''}
+      <button class="btn" onclick="closeM('mfin-iss')" style="background:var(--bg3)">Cancelar</button>
+      <button class="btn btn-primary" onclick="finIssSalvar('${f.id}')">Salvar</button>
+    </div>`;
+  openM('mfin-iss');
+}
+function finIssSalvar(id, remover) {
+  const f = (D.financeiro || []).find(x => x.id === id);
+  if (!f || !_finPodeInformarIss(f)) { closeM('mfin-iss'); alert2('Esta parcela mudou. Confira e tente de novo.', 'error'); return; }
+  let iss = null;
+  if (!remover) {
+    const r = _finIssLer(document.getElementById('mfin-iss-valor').value, document.getElementById('mfin-iss-nf').value, _finFaltaDaParcela(f));
+    if (r.erro || !r.iss) { alert2(r.erro || 'Informe o valor do ISS retido.', 'error'); return; }
+    iss = r.iss;
+  }
+  f.issRetido = iss;
+  closeM('mfin-iss');
+  sv('financeiro'); _finRefresh();
+  alert2(iss ? 'ISS retido registrado.' : 'ISS retido removido.', 'success');
+}
+
 function _finValorNoContrato(p) {
   if (!p) return 0;
   const exc = p.excedente && p.excedente.status !== 'abatido' ? (Number(p.excedente.valor) || 0) : 0;
-  return (Number(p.valorNum) || 0) - exc;
+  return (Number(p.valorNum) || 0) - exc + _finIss(p);
 }
 
 // Selo do excedente (pílula do Sintético e status do Analítico).
@@ -2416,6 +2512,7 @@ function marcarPendente(id, semConfirmar) {
   // linhas do extrato (Conciliação Bancária) voltam a ficar pendentes
   f.extratoId = ''; f.extratoParciais = []; f.recebidoParcial = 0;
   f.excedente = null;
+  f.issRetido = null;
   _finSincronizarStatusFechamento(f);
 
   sv('financeiro'); _finRefresh();
