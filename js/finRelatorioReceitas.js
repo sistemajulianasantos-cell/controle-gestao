@@ -528,7 +528,9 @@ function _finRelHTML(eventos, dados, cfg) {
   }
   if (!eventos.length) corpo = '<div class="vazio">Nenhum evento neste período e filtro.</div>';
   var agora = new Date();
-  return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de receitas</title><style>' +
+  // Título = nome sugerido do arquivo em "Salvar como PDF" (sem barra nas datas).
+  var arquivo = ('Relatório de receitas - ' + periodo + (cfg.situacao === 'tudo' ? '' : ' - ' + nomes[cfg.situacao])).replace(/\//g, '-').replace(/[\\:*?"<>|]/g, '');
+  return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + _finRelEsc(arquivo) + '</title><style>' +
     'body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:24px;font-size:12px}' +
     'h1{font-size:18px;margin:0 0 2px}.sub{color:#666;font-size:12px;margin-bottom:14px}' +
     'table{width:100%;border-collapse:collapse;margin-bottom:6px}th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:#666;border-bottom:1.5px solid #999;padding:5px 6px}' +
