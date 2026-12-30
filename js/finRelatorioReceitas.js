@@ -267,6 +267,7 @@ function _finRelPagamentos(eventos) {
 }
 
 // Colunas por semana / mês / ano (ela prefere a coluna à curva, 12-30).
+// Cor lisa e sem recorte: degradê com transparência sumia no PDF dela.
 // itens = [{ data, nome, <chave>: valor }]; ini/fim = período do relatório.
 function _finRelGrafColunas(itens, chaves, titulo, sub, ini, fim) {
   var dentro = itens.filter(function(l) { return l.data && (!ini || l.data >= ini) && (!fim || l.data <= fim); });
@@ -287,7 +288,7 @@ function _finRelGrafColunas(itens, chaves, titulo, sub, ini, fim) {
     var rot = f.total > 0.009 ? _finRelCompacto(f.total) : '—';
     return '<div class="col" data-t="' + _finRelAttr(t) + '"><div class="ca"><div class="cv">' + (muitas ? rot.replace('R$ ', '') : rot) + '</div>' +
       (ks.length ? '<div class="cb" style="height:' + Math.max(3, f.total / max * 82).toFixed(1) + '%">' + ks.slice().reverse().map(function(k) {
-        return '<div style="flex:' + f[k] + ' 1 0;background:linear-gradient(180deg,' + FIN_REL_COR[k] + ',' + FIN_REL_COR[k] + 'c4)"></div>';
+        return '<div style="flex:' + f[k] + ' 1 0;background:' + FIN_REL_COR[k] + '"></div>';
       }).join('') + '</div>' : '') + '</div><div class="cr">' + f.rot + '</div></div>';
   }).join('') + '</div></div>';
 }
@@ -339,8 +340,9 @@ function _finRelPainel(eventos, cfg, dados) {
   var qtd = function(k) { return evs.filter(function(l) { return l[k] > 0.009; }).length; };
   var nEv = function(n) { return n + (n === 1 ? ' evento' : ' eventos'); };
 
+  var claro = function(cor) { return 'rgb(' + [1, 3, 5].map(function(i) { return Math.round(255 - (255 - parseInt(cor.substr(i, 2), 16)) * 0.11); }).join(',') + ')'; };
   var tile = function(k, rot, valor, sub) {
-    return '<div class="kpi" style="background:linear-gradient(135deg,' + FIN_REL_COR[k] + '1c,#fff 70%)"><div class="kr">' + rot + '</div><div class="kv">' + fR(valor) + '</div><div class="ks">' + sub + '</div></div>';
+    return '<div class="kpi" style="background:linear-gradient(135deg,' + claro(FIN_REL_COR[k]) + ',#fff 70%)"><div class="kr">' + rot + '</div><div class="kv">' + fR(valor) + '</div><div class="ks">' + sub + '</div></div>';
   };
   var tiles = '';
   if (sit === 'tudo') {
@@ -557,7 +559,7 @@ function _finRelHTML(eventos, dados, cfg) {
     '.gt{font-size:12px;font-weight:700}.gs{font-size:10px;color:#666;margin-top:1px}.leg{font-size:10px;color:#555;display:flex;gap:12px;flex-wrap:wrap;margin:4px 0 6px}' +
     '.grafs{display:grid;gap:10px;margin-bottom:10px}.g1{max-width:560px}.g2{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);max-width:1000px}.g3{grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr) minmax(0,1.25fr)}@media (max-width:1000px){.g3{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}.g3>:last-child{grid-column:1/-1}}' +
     '.cols{display:flex;gap:6px;border-bottom:1px solid #d6cfc5}.col{flex:1;min-width:0;text-align:center;position:relative;padding-bottom:18px;margin-bottom:-18px}.ca{height:104px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}.cv{font-size:11px;font-weight:700;margin-bottom:4px;white-space:nowrap}.cr{position:absolute;left:0;right:0;bottom:0;font-size:10px;color:#666;white-space:nowrap}' +
-    '.cols{margin-bottom:18px}.cb{width:62%;max-width:52px;display:flex;flex-direction:column;gap:2px;border-radius:9px 9px 0 0;overflow:hidden}.col:hover .cb{filter:brightness(1.06)}' +
+    '.cols{margin-top:8px;margin-bottom:18px}.cb{width:62%;max-width:52px;display:flex;flex-direction:column;gap:2px}.cb>div:first-child{border-radius:9px 9px 0 0}' +
     '.grade tbody.cab tr:first-child td{border-bottom:none;padding-bottom:1px}.grade .sub2 td{padding-top:1px;padding-bottom:1px;border-bottom:none;font-size:11px;color:#555}.grade .sub2 td.atrasado{color:#c62828}.grade .sub2 td.pendente{color:#a66a00}.grade .sub2 td:nth-child(2){padding-left:16px}.grade .sub2.ult td{border-bottom:1px solid #e3e3e3;padding-bottom:6px}.grade tbody{page-break-inside:avoid;break-inside:avoid}' +
     '.rosca{display:flex;align-items:center;gap:16px;margin-top:8px}.rs{position:relative;width:116px;height:116px;flex:none}.rs svg{width:100%;height:100%}.rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}.rc b{font-size:12px;white-space:nowrap}.rc span{font-size:9px;color:#666}' +
     '.rl{flex:1;min-width:0;font-size:11px}.rl>div{display:flex;align-items:center;padding:3px 0}.rl span{flex:1}' +
