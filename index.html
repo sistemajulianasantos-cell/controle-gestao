@@ -2458,7 +2458,7 @@
 <script src="js/planoPagamento.js?v=20261222a"></script>
 <script src="js/_refConsumoData.js?v=20260610z"></script>
 <script src="js/refConsumo.js?v=20261222a"></script>
-<script src="js/seguranca-admin.js?v=20261229a"></script>
+<script src="js/seguranca-admin.js?v=20261230a"></script>
 
 <script type="module">
 import { initializeApp }    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -2929,24 +2929,30 @@ async function _gravarFinanceiro() {
     if (!upserts.size && !removidas.size) continue; // nada mudou nesse ano
 
     const ref = doc(db, "dados", d);
-    let gravada;
+    let gravada, anterior = null;
     try {
       gravada = await runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         const doServidor = snap.exists() ? (snap.data().valor || []) : [];
-        // Backup: guarda como estava ANTES desta gravação (restaurável pelo
-        // "Restaurar backup" do Financeiro).
-        if (snap.exists()) tx.set(doc(db, "backups", d), { valor: doServidor, salvoEm: new Date().toISOString() });
+        anterior = snap.exists() ? doServidor : null;
         const nova = _finAplicar(doServidor, upserts, removidas);
         tx.set(ref, { valor: nova });
         return nova;
       });
     } catch (e) {
-      // Sem conexão a transação não roda: grava juntando com a última versão
-      // do servidor que esta aba conhece (fica na fila até a internet voltar).
+      // Só sem conexão: grava juntando com a última versão do servidor que
+      // esta aba conhece (fica na fila até a internet voltar). Outro erro
+      // sobe e aparece na tela, em vez de gravar por cima da outra pessoa.
+      if (!e || e.code !== 'unavailable') throw e;
       console.error('Transação do ' + d + ' falhou, gravando direto:', e);
       gravada = _finAplicar(_finServidor[d] || [], upserts, removidas);
       await setDoc(ref, { valor: gravada });
+    }
+    // Backup de como estava ANTES ("Restaurar backup" do Financeiro). Fora da
+    // transação: se as regras recusarem "backups", a baixa não pode falhar.
+    if (anterior) {
+      setDoc(doc(db, "backups", d), { valor: anterior, salvoEm: new Date().toISOString() })
+        .catch(e => console.error('Backup de ' + d + ' não gravado:', e));
     }
     // A gravação trouxe junto o que outra aba já tinha gravado: mostra aqui.
     const antes = _finJson(D.financeiro);

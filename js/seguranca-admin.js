@@ -366,6 +366,10 @@ async function _segAdicionarSenha() {
   } catch (e) {
     console.error('Conta de acesso não criada:', e);
     if (e && e.code === 'auth/operation-not-allowed') avisoConta = ' — a conta de acesso será criada no primeiro login (login por e-mail ainda desligado no Firebase)';
+    // Regras publicadas sem "acessos": a conta de login já foi criada e só o
+    // registro em acessos/ foi recusado. O login segue pela lista de senhas
+    // (caminho antigo do _fbEntrar), como nos outros usuários.
+    else if (e && e.code === 'permission-denied') console.warn('Registro em acessos/ recusado pelas regras; login segue pela lista de senhas.');
     else { alert2('Não consegui criar a conta de acesso: ' + ((e && (e.code || e.message)) || e), 'error'); return; }
   }
   if (!D.senhas) D.senhas = {};
