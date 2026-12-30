@@ -45,6 +45,7 @@ function finRelatorioAbrir() {
     campo('Mostrar', 'finrel-sit', [['tudo', 'Tudo (vendido, recebido, pendente e atrasado)'], ['recebido', 'Só o recebido'], ['aberto', 'Só em aberto (pendente + atrasado)'], ['pendente', 'Só pendente (dentro do vencimento)'], ['atrasado', 'Só atrasado']], sit) +
     campo('Detalhe', 'finrel-nivel', [['evento', 'Uma linha por evento'], ['parcela', 'Uma linha por parcela']], nivel) +
     campo('Fechamento', 'finrel-fch', [['sim', 'Incluir'], ['nao', 'Não incluir']], fch ? 'sim' : 'nao') +
+    campo('Gráficos', 'finrel-graf', [['sim', 'Mostrar'], ['nao', 'Só a tabela']], cfg.graficos === false ? 'nao' : 'sim') +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">' +
       '<button class="btn" onclick="closeM(\'mfinrel\')" style="background:var(--bg3)">Cancelar</button>' +
       '<button class="btn" onclick="finRelatorioGerar()" style="background:var(--blue-solid);color:#fff">Gerar e imprimir</button>' +
@@ -158,7 +159,7 @@ function _finRelDados(incluirFch, todos) {
 
 function finRelatorioGerar() {
   var sel = function(id) { var el = document.getElementById(id); return el ? el.value : ''; };
-  var cfg = { situacao: sel('finrel-sit') || 'tudo', nivel: sel('finrel-nivel') || 'evento', fechamento: sel('finrel-fch') !== 'nao' };
+  var cfg = { situacao: sel('finrel-sit') || 'tudo', nivel: sel('finrel-nivel') || 'evento', fechamento: sel('finrel-fch') !== 'nao', graficos: sel('finrel-graf') !== 'nao' };
   try { localStorage.setItem(FIN_REL_KEY, JSON.stringify(cfg)); } catch (e) {}
   // Abre já, dentro do clique (senão o navegador bloqueia a janela).
   var w = window.open('');
@@ -180,6 +181,130 @@ function finRelatorioGerar() {
   w.document.write(_finRelHTML(eventos, dados, cfg));
   w.document.close();
   if (typeof timbrarJanela === 'function') timbrarJanela(w);
+}
+
+// ─── INDICADORES E GRÁFICOS (pedido 12-30) ──────────────────────────────────
+// Topo do relatório: mesmos números da tabela, já com o filtro escolhido.
+// Cores conferidas para daltonismo; o amarelo é claro, por isso os valores
+// sempre vêm escritos ao lado (nunca só a cor).
+var FIN_REL_COR = { recebido: '#2e7d32', pendente: '#e0a030', atrasado: '#c62828' };
+var FIN_REL_ROT = { recebido: 'Recebido', pendente: 'Pendente no prazo', atrasado: 'Atrasado' };
+
+function _finRelCompacto(v) {
+  if (v >= 1000000) return 'R$ ' + (v / 1000000).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi';
+  if (v >= 1000) return 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil';
+  return 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+}
+
+// Colunas do gráfico de período: semanas se tudo cai num mês só, senão meses
+// (ou anos, quando passa de 12 meses).
+function _finRelFaixas(linhas) {
+  var datas = linhas.map(function(l) { return l.data; }).filter(Boolean).sort();
+  if (!datas.length) return { titulo: '', faixas: [] };
+  var a = datas[0], b = datas[datas.length - 1], faixas = [], i;
+  if (a.slice(0, 7) === b.slice(0, 7)) {
+    var ult = new Date(Number(a.slice(0, 4)), Number(a.slice(5, 7)), 0).getDate(), dois = function(n) { return (n < 10 ? '0' : '') + n; };
+    [[1, 7], [8, 14], [15, 21], [22, ult]].forEach(function(f) {
+      faixas.push({ rot: dois(f[0]) + ' a ' + dois(f[1]) + '/' + a.slice(5, 7), de: a.slice(0, 8) + dois(f[0]), ate: a.slice(0, 8) + dois(f[1]) });
+    });
+    return { titulo: 'Por semana do evento', faixas: faixas };
+  }
+  var MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  var ano = Number(a.slice(0, 4)), mes = Number(a.slice(5, 7)), ano2 = Number(b.slice(0, 4)), mes2 = Number(b.slice(5, 7));
+  if ((ano2 - ano) * 12 + mes2 - mes < 12) {
+    for (i = 0; i <= (ano2 - ano) * 12 + mes2 - mes; i++) {
+      var m = (mes - 1 + i) % 12, an = ano + Math.floor((mes - 1 + i) / 12), pre = an + '-' + (m < 9 ? '0' : '') + (m + 1);
+      faixas.push({ rot: MES[m] + '/' + String(an).slice(2), de: pre + '-01', ate: pre + '-31' });
+    }
+    return { titulo: 'Por mês do evento', faixas: faixas };
+  }
+  for (i = ano; i <= ano2; i++) faixas.push({ rot: String(i), de: i + '-01-01', ate: i + '-12-31' });
+  return { titulo: 'Por ano do evento', faixas: faixas };
+}
+
+function _finRelPainel(eventos, cfg) {
+  if (!eventos.length) return '';
+  var sit = cfg.situacao;
+  var chaves = sit === 'tudo' ? ['recebido', 'pendente', 'atrasado'] : sit === 'aberto' ? ['pendente', 'atrasado'] : [sit];
+  var evs = eventos.map(function(ev) {
+    var l = { nome: ev.nome, data: ev.data, vendido: ev.vendido, iss: 0, total: 0 };
+    chaves.forEach(function(k) {
+      l[k] = _finRelR2(ev.filtradas.reduce(function(s, x) { return s + x[k]; }, 0));
+      l.total = _finRelR2(l.total + l[k]);
+    });
+    ev.filtradas.forEach(function(x) { l.iss += typeof _finIss === 'function' ? _finIss(x.p) : 0; });
+    return l;
+  });
+  var T = {}, som = function(k) { return _finRelR2(evs.reduce(function(s, l) { return s + (l[k] || 0); }, 0)); };
+  chaves.concat(['vendido', 'iss', 'total']).forEach(function(k) { T[k] = som(k); });
+  var qtd = function(k) { return evs.filter(function(l) { return l[k] > 0.009; }).length; };
+  var nEv = function(n) { return n + (n === 1 ? ' evento' : ' eventos'); };
+  var pct = function(v) {
+    var p = T.total > 0 ? v / T.total * 100 : 0;
+    return (p > 0 && p < 1 ? 'menos de 1' : p < 100 && p > 99 ? '99' : Math.round(p)) + '%';
+  };
+
+  // Indicadores
+  var tile = function(rot, valor, sub, k) {
+    return '<div class="kpi"><div class="kr">' + (k ? '<i style="background:' + FIN_REL_COR[k] + '"></i>' : '') + rot + '</div><div class="kv">' + fR(valor) + '</div><div class="ks">' + sub + '</div></div>';
+  };
+  var tiles = '';
+  if (sit === 'tudo') {
+    var comVenda = evs.filter(function(l) { return l.vendido > 0.009; }).length;
+    tiles += tile('Vendido', T.vendido, nEv(evs.length) + (comVenda ? ' · média ' + fR(T.vendido / comVenda) : ''));
+  }
+  chaves.forEach(function(k) {
+    tiles += tile(FIN_REL_ROT[k], T[k], (chaves.length > 1 ? pct(T[k]) + ' · ' : '') + nEv(qtd(k)) + (k === 'recebido' && T.iss > 0.009 ? '<br>+ ISS retido ' + fR(T.iss) : ''), k);
+  });
+  if (sit === 'recebido' || sit === 'pendente' || sit === 'atrasado') tiles += tile('Média por evento', qtd(sit) ? T[sit] / qtd(sit) : 0, nEv(qtd(sit)) + ' com valor');
+
+  var legenda = chaves.length > 1 ? '<div class="leg">' + chaves.map(function(k) { return '<span><i style="background:' + FIN_REL_COR[k] + '"></i>' + FIN_REL_ROT[k] + '</span>'; }).join('') + '</div>' : '';
+  var dica = function(l) { return chaves.filter(function(k) { return l[k] > 0.009; }).map(function(k) { return FIN_REL_ROT[k] + ': ' + fR(l[k]); }).join(' · '); };
+
+  // 1) Barra única: quanto já entrou e quanto falta
+  var barra = '';
+  if (chaves.length > 1 && T.total > 0.009) {
+    barra = '<div class="graf larga"><div class="gt">' + (sit === 'tudo' ? 'Quanto já entrou e quanto falta' : 'Do que falta entrar') + '</div>' + legenda + '<div class="seg">' + chaves.filter(function(k) { return T[k] > 0.009; }).map(function(k) {
+      return '<div style="flex:' + T[k] + ' 1 0;background:' + FIN_REL_COR[k] + ';color:' + (k === 'pendente' ? '#222' : '#fff') + '" title="' + FIN_REL_ROT[k] + ': ' + fR(T[k]) + '">' + (T[k] / T.total >= 0.07 ? pct(T[k]) : '') + '</div>';
+    }).join('') + '</div></div>';
+  }
+
+  // 2) Por período do evento
+  var fx = _finRelFaixas(evs), colunas = '';
+  fx.faixas.forEach(function(f) {
+    chaves.concat('total').forEach(function(k) { f[k] = _finRelR2(evs.reduce(function(s, l) { return s + (l.data >= f.de && l.data <= f.ate ? l[k] : 0); }, 0)); });
+  });
+  var maxF = Math.max.apply(null, fx.faixas.map(function(f) { return f.total; }).concat(0));
+  if (fx.faixas.length > 1 && maxF > 0) {
+    colunas = '<div class="graf"><div class="gt">' + fx.titulo + '</div>' + legenda + '<div class="cols">' + fx.faixas.map(function(f) {
+      var ks = chaves.filter(function(k) { return f[k] > 0.009; });
+      return '<div class="col" title="' + f.rot + ' · ' + dica(f) + '"><div class="cv">' + (f.total > 0.009 ? _finRelCompacto(f.total) : '—') + '</div>' +
+        '<div class="cb" style="height:' + (f.total > 0.009 ? Math.max(3, Math.round(f.total / maxF * 110)) : 0) + 'px">' +
+          ks.slice().reverse().map(function(k) { return '<div style="flex:' + f[k] + ' 1 0;background:' + FIN_REL_COR[k] + '"></div>'; }).join('') + '</div>' +
+        '<div class="cr">' + f.rot + '</div></div>';
+    }).join('') + '</div></div>';
+  }
+
+  // 3) Maiores: quem mais deve (ou quem mais pagou, no filtro "só o recebido")
+  var ksR = sit === 'recebido' ? ['recebido'] : ['atrasado', 'pendente'].filter(function(k) { return chaves.indexOf(k) !== -1; });
+  var rank = evs.map(function(l) { return { l: l, v: _finRelR2(ksR.reduce(function(s, k) { return s + l[k]; }, 0)) }; })
+    .filter(function(x) { return x.v > 0.009; }).sort(function(a, b) { return b.v - a.v; });
+  var top = rank.slice(0, 8), resto = rank.slice(8), ranking = '';
+  if (top.length) {
+    ranking = '<div class="graf"><div class="gt">' + (sit === 'recebido' ? 'Maiores recebimentos' : 'Quem falta pagar') + '</div>' +
+      (ksR.length > 1 ? '<div class="leg">' + ksR.map(function(k) { return '<span><i style="background:' + FIN_REL_COR[k] + '"></i>' + FIN_REL_ROT[k] + '</span>'; }).join('') + '</div>' : '') +
+      top.map(function(x) {
+        return '<div class="hb" title="' + _finRelEsc(x.l.nome).replace(/"/g, '&quot;') + ' · ' + dica(x.l) + '"><div class="hn">' + _finRelEsc(x.l.nome) + '</div><div class="ht"><div class="hs" style="width:' + Math.max(1, x.v / top[0].v * 100).toFixed(1) + '%">' +
+          ksR.filter(function(k) { return x.l[k] > 0.009; }).map(function(k) { return '<div style="flex:' + x.l[k] + ' 1 0;background:' + FIN_REL_COR[k] + '"></div>'; }).join('') +
+          '</div></div><div class="hv">' + fR(x.v) + '</div></div>';
+      }).join('') +
+      (resto.length ? '<div class="ks">+ ' + nEv(resto.length) + ': ' + fR(resto.reduce(function(s, x) { return s + x.v; }, 0)) + '</div>' : '') + '</div>';
+  }
+
+  // Vendido nem sempre fecha com recebido + a receber: diz por quê.
+  var dif = sit === 'tudo' ? _finRelR2(T.vendido - T.total) : 0;
+  var nota = Math.abs(dif) >= 1 ? '<div class="ks">Recebido + a receber dá ' + fR(T.total) + ', ' + fR(Math.abs(dif)) + (dif > 0 ? ' a menos' : ' a mais') + ' que o vendido (ISS retido, desconto ou pagamento a mais, por exemplo). As porcentagens são sobre recebido + a receber.</div>' : '';
+  return '<div class="painel"><div class="kpis">' + tiles + '</div>' + barra + (colunas || ranking ? '<div class="grafs">' + colunas + ranking + '</div>' : '') + nota + '</div>';
 }
 
 function _finRelHTML(eventos, dados, cfg) {
@@ -304,12 +429,23 @@ function _finRelHTML(eventos, dados, cfg) {
     'table.grade th.g{text-align:center;border-bottom:1px solid #bbb;color:#2b3b2a;font-size:11px}' +
     'table.grade th.g+th.g,table.grade tr td:nth-child(n+3){border-left:1px solid #eee}' +
     'tr{page-break-inside:avoid}' +
-    '@page{size:A4;margin:10mm}@media print{.barra{display:none}body{margin:0}}' +
+    '.painel{margin-bottom:18px;padding-right:2px}.painel i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}' +
+    '.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}' +
+    '.kpi,.graf{border:1px solid #dedbd2;border-radius:6px;padding:10px 12px;page-break-inside:avoid;break-inside:avoid}' +
+    '.kr{font-size:11px;color:#555}.kv{font-size:19px;font-weight:700;margin:3px 0 2px;white-space:nowrap}.ks{font-size:10px;color:#666;line-height:1.4}' +
+    '.gt{font-size:12px;font-weight:700;margin-bottom:6px}.leg{font-size:10px;color:#555;display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}' +
+    '.larga{margin-bottom:12px}.grafs{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;margin-bottom:8px}.grafs>:only-child{grid-column:1/-1}' +
+    '.seg{display:flex;gap:2px;height:28px}.seg>div{border-radius:4px;font-size:11px;font-weight:700;line-height:28px;padding-left:8px;box-sizing:border-box;min-width:3px}.seg>div:empty{padding:0}' +
+    '.cols{display:flex;gap:4px;align-items:flex-end}.col{flex:1;min-width:0;text-align:center}.cv{font-size:10px;margin-bottom:3px}.cr{font-size:10px;color:#555;border-top:1px solid #bbb;padding-top:4px;white-space:nowrap}' +
+    '.cb{width:24px;max-width:80%;margin:0 auto;display:flex;flex-direction:column;gap:2px;border-radius:4px 4px 0 0;overflow:hidden}' +
+    '.hb{display:grid;grid-template-columns:minmax(0,34%) 1fr auto;gap:8px;align-items:center;margin-bottom:6px;font-size:11px}.hn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hs{display:flex;gap:2px;height:14px;border-radius:0 4px 4px 0;overflow:hidden}.hv{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}' +
+    '@page{size:A4;margin:10mm}@media print{.barra{display:none}body{margin:0}.painel,.painel *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
     '</style></head><body>' +
     '<div class="barra"><button onclick="window.print()">Imprimir</button></div>' +
     '<h1>Relatório de receitas</h1>' +
     '<div class="sub">Eventos: ' + periodo + ' · ' + nomes[cfg.situacao] + (cfg.fechamento ? ' · com Fechamento' : ' · sem Fechamento') +
       (busca ? ' · busca "' + _finRelEsc(busca) + '"' : '') + ' · gerado em ' + agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>' +
+    (cfg.graficos !== false ? _finRelPainel(eventos, cfg) : '') +
     corpo +
     '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script>' +
     '</body></html>';
