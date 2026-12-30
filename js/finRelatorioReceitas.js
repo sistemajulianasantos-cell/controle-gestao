@@ -168,6 +168,7 @@ function finRelatorioGerar() {
   if (!w) { alert2('Permita pop-ups para imprimir o relatório.', 'error'); return; }
   var dados = _finRelDados(cfg.fechamento);
   var ant = cfg.graficos && cfg.situacao === 'tudo' ? _finRelPeriodoAnterior(dados.ini, dados.fim) : null;
+  if (cfg.graficos && (cfg.situacao === 'tudo' || cfg.situacao === 'recebido')) dados.pagamentos = _finRelPagamentos(_finRelDados(cfg.fechamento, false, { ini: '', fim: '' }).eventos);
   if (ant) dados.anterior = { rot: ant.rot, vendido: _finRelDados(cfg.fechamento, false, ant).eventos.reduce(function(s, ev) { return s + ev.vendido; }, 0) };
   var passa = {
     tudo: function() { return true; },
@@ -190,7 +191,7 @@ function finRelatorioGerar() {
 // ─── INDICADORES E GRÁFICOS (pedido 12-30) ──────────────────────────────────
 // Topo do relatório, com o filtro escolhido. Ela gosta de gráfico bonito mas
 // SEM repetir informação: cada quadro responde uma pergunta só —
-//   cartões: quanto; colunas: em que semana/mês; rosca: em que proporção;
+//   cartões: quanto; colunas: quando o dinheiro entrou; rosca: em que proporção;
 //   barras: quem falta pagar.
 // Cores conferidas para daltonismo; o amarelo é claro, por isso os valores
 // sempre vêm escritos (nunca só a cor).
@@ -229,7 +230,7 @@ function _finRelFaixas(linhas) {
     [[1, 7], [8, 14], [15, 21], [22, ult]].forEach(function(f) {
       faixas.push({ rot: dois(f[0]) + ' a ' + dois(f[1]) + '/' + a.slice(5, 7), de: a.slice(0, 8) + dois(f[0]), ate: a.slice(0, 8) + dois(f[1]) });
     });
-    return { titulo: 'Por semana do evento', faixas: faixas };
+    return { titulo: 'semana', faixas: faixas };
   }
   var MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   var ano = Number(a.slice(0, 4)), mes = Number(a.slice(5, 7)), ano2 = Number(b.slice(0, 4)), mes2 = Number(b.slice(5, 7));
@@ -238,30 +239,53 @@ function _finRelFaixas(linhas) {
       var m = (mes - 1 + i) % 12, an = ano + Math.floor((mes - 1 + i) / 12), pre = an + '-' + (m < 9 ? '0' : '') + (m + 1);
       faixas.push({ rot: MES[m] + '/' + String(an).slice(2), de: pre + '-01', ate: pre + '-31' });
     }
-    return { titulo: 'Por mês do evento', faixas: faixas };
+    return { titulo: 'mês', faixas: faixas };
   }
   for (i = ano; i <= ano2; i++) faixas.push({ rot: String(i), de: i + '-01-01', ate: i + '-12-31' });
-  return { titulo: 'Por ano do evento', faixas: faixas };
+  return { titulo: 'ano', faixas: faixas };
 }
 
 function _finRelLegenda(ks) {
   return ks.length < 2 ? '' : '<div class="leg">' + ks.map(function(k) { return '<span><i style="background:' + FIN_REL_COR[k] + '"></i>' + FIN_REL_ROT[k] + '</span>'; }).join('') + '</div>';
 }
 
-// Colunas empilhadas por semana / mês / ano (ela prefere a coluna à curva, 12-30).
-function _finRelGrafColunas(evs, chaves) {
-  var fx = _finRelFaixas(evs);
-  fx.faixas.forEach(function(f) {
-    var ls = evs.filter(function(l) { return l.data >= f.de && l.data <= f.ate; });
-    f.n = ls.length;
-    chaves.concat('total').forEach(function(k) { f[k] = _finRelR2(ls.reduce(function(s, l) { return s + l[k]; }, 0)); });
+// Dinheiro que entrou, na data em que entrou. Parcela paga em vários PIX conta
+// cada PIX no seu dia.
+function _finRelPagamentos(eventos) {
+  var lista = [];
+  eventos.forEach(function(ev) {
+    ev.parcelas.forEach(function(l) {
+      if (!(l.recebido > 0.009)) return;
+      var pix = (l.p.extratoParciais || []).map(function(id) { return (D.extratoBancario || []).find(function(e) { return e.id === id; }); }).filter(Boolean)
+        .map(function(e) { return { data: e.data, recebido: _finRelR2(e.distribuicao && e.distribuicao[l.p.id] != null ? e.distribuicao[l.p.id] : e.valor), nome: ev.nome }; });
+      var soma = pix.reduce(function(s, x) { return s + x.recebido; }, 0);
+      if (pix.length && Math.abs(soma - l.recebido) < 0.02) lista = lista.concat(pix);
+      else lista.push({ data: l.p.dataPagamento || (pix[0] || {}).data || '', recebido: l.recebido, nome: ev.nome });
+    });
   });
-  var max = Math.max.apply(null, fx.faixas.map(function(f) { return f.total; }).concat(0));
+  return lista;
+}
+
+// Colunas por semana / mês / ano (ela prefere a coluna à curva, 12-30).
+// itens = [{ data, nome, <chave>: valor }]; ini/fim = período do relatório.
+function _finRelGrafColunas(itens, chaves, titulo, sub, ini, fim) {
+  var dentro = itens.filter(function(l) { return l.data && (!ini || l.data >= ini) && (!fim || l.data <= fim); });
+  if (!dentro.length) return '';
+  var fx = _finRelFaixas(dentro.concat([{ data: ini }, { data: fim }]));
+  fx.faixas.forEach(function(f) {
+    f.ls = dentro.filter(function(l) { return l.data >= f.de && l.data <= f.ate; });
+    f.total = 0;
+    chaves.forEach(function(k) { f[k] = _finRelR2(f.ls.reduce(function(s, l) { return s + (l[k] || 0); }, 0)); f.total = _finRelR2(f.total + f[k]); });
+  });
+  var max = Math.max.apply(null, fx.faixas.map(function(f) { return f.total; }).concat(0)), muitas = fx.faixas.length > 6;
   if (fx.faixas.length < 2 || !(max > 0)) return '';
-  return '<div class="graf"><div class="gt">' + fx.titulo + '</div>' + _finRelLegenda(chaves) + '<div class="cols">' + fx.faixas.map(function(f) {
+  return '<div class="graf"><div class="gt">' + titulo + ' por ' + fx.titulo + '</div><div class="gs">' + sub + '</div>' + _finRelLegenda(chaves) + '<div class="cols">' + fx.faixas.map(function(f) {
     var ks = chaves.filter(function(k) { return f[k] > 0.009; });
-    var t = f.rot + ' · ' + f.n + (f.n === 1 ? ' evento' : ' eventos') + ks.map(function(k) { return '\n' + FIN_REL_ROT[k] + ': ' + fR(f[k]); }).join('');
-    return '<div class="col" data-t="' + _finRelAttr(t) + '"><div class="ca"><div class="cv">' + (f.total > 0.009 ? _finRelCompacto(f.total) : '—') + '</div>' +
+    var maiores = f.ls.map(function(l) { return { n: l.nome, v: chaves.reduce(function(s, k) { return s + (l[k] || 0); }, 0) }; }).sort(function(a, b) { return b.v - a.v; });
+    var t = f.rot + ks.map(function(k) { return '\n' + FIN_REL_ROT[k] + ': ' + fR(f[k]); }).join('') +
+      maiores.slice(0, 5).map(function(m) { return '\n· ' + m.n + ' ' + fR(m.v); }).join('') + (maiores.length > 5 ? '\n· e mais ' + (maiores.length - 5) : '');
+    var rot = f.total > 0.009 ? _finRelCompacto(f.total) : '—';
+    return '<div class="col" data-t="' + _finRelAttr(t) + '"><div class="ca"><div class="cv">' + (muitas ? rot.replace('R$ ', '') : rot) + '</div>' +
       (ks.length ? '<div class="cb" style="height:' + Math.max(3, f.total / max * 82).toFixed(1) + '%">' + ks.slice().reverse().map(function(k) {
         return '<div style="flex:' + f[k] + ' 1 0;background:linear-gradient(180deg,' + FIN_REL_COR[k] + ',' + FIN_REL_COR[k] + 'c4)"></div>';
       }).join('') + '</div>' : '') + '</div><div class="cr">' + f.rot + '</div></div>';
@@ -295,10 +319,11 @@ function _finRelGrafQuem(evs, ks, titulo) {
   }).join('') + (resto.length ? '<div class="ks">e mais ' + resto.length + (resto.length === 1 ? ' evento' : ' eventos') + ', somando ' + fR(resto.reduce(function(s, x) { return s + x.v; }, 0)) + '</div>' : '') + '</div>';
 }
 
-// ant = { vendido, rot } do período anterior (ou null).
-function _finRelPainel(eventos, cfg, ant) {
+// dados.anterior = { vendido, rot } do período anterior (ou nada);
+// dados.pagamentos = o que entrou no período, de eventos de qualquer data.
+function _finRelPainel(eventos, cfg, dados) {
   if (!eventos.length) return '';
-  var sit = cfg.situacao;
+  var sit = cfg.situacao, ant = dados.anterior;
   var chaves = sit === 'tudo' ? ['recebido', 'pendente', 'atrasado'] : sit === 'aberto' ? ['pendente', 'atrasado'] : [sit];
   var evs = eventos.map(function(ev) {
     var l = { nome: ev.nome, data: ev.data, vendido: ev.vendido, iss: 0, total: 0 };
@@ -331,7 +356,16 @@ function _finRelPainel(eventos, cfg, ant) {
   if (chaves.length === 1) tiles += tile(sit, 'Média por evento', qtd(sit) ? T[sit] / qtd(sit) : 0, 'entre os que têm valor');
 
   var falta = _finRelR2((T.pendente || 0) + (T.atrasado || 0));
-  var colunas = _finRelGrafColunas(evs, chaves);
+  // Recebido: pela data do pagamento (12-30: por data da festa parecia errado,
+  // um PIX de 30/12 aparecia em outra semana). Em aberto: pelo vencimento.
+  var colunas = '';
+  if (sit === 'tudo' || sit === 'recebido') {
+    colunas = _finRelGrafColunas(dados.pagamentos || [], ['recebido'], 'Recebido', 'Pela data do pagamento, de festas de qualquer data', dados.ini, dados.fim);
+  } else {
+    var abertos = [];
+    eventos.forEach(function(ev) { ev.filtradas.forEach(function(l) { abertos.push({ data: l.venc, nome: ev.nome, pendente: l.pendente, atrasado: l.atrasado }); }); });
+    colunas = _finRelGrafColunas(abertos, chaves, 'A receber', 'Pela data de vencimento', '', '');
+  }
   var rosca = _finRelGrafRosca(T, chaves, sit === 'tudo' ? 'Quanto já entrou' : 'Do que falta entrar', _finRelCompacto(falta), 'a receber');
   var quem = _finRelGrafQuem(evs, sit === 'recebido' ? ['recebido'] : ['atrasado', 'pendente'].filter(function(k) { return chaves.indexOf(k) !== -1; }), sit === 'recebido' ? 'Maiores recebimentos' : 'Quem falta pagar');
 
@@ -531,7 +565,7 @@ function _finRelHTML(eventos, dados, cfg) {
     '<div class="sub">Eventos: ' + periodo + ' · ' + nomes[cfg.situacao] + (cfg.fechamento ? ' · com Fechamento' : ' · sem Fechamento') +
       (busca ? ' · busca "' + _finRelEsc(busca) + '"' : '') + (cfg.nivel === 'evento' ? ' · valores em R$' : '') + ' · gerado em ' + agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>' +
     '<div class="folha">' +
-    (cfg.graficos !== false ? _finRelPainel(eventos, cfg, dados.anterior) : '') +
+    (cfg.graficos !== false ? _finRelPainel(eventos, cfg, dados) : '') +
     '<div class="corpo">' + corpo + '</div></div>' +
     '<script>(' + _finRelFolha.toString() + ')()<\/script>' +
     (cfg.graficos !== false ? '<script>(' + _finRelBalao.toString() + ')()<\/script>' : '') +
