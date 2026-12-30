@@ -821,8 +821,8 @@ function finDesfazerOrganizacao(contratoId) {
   if (!o) return;
   sisDialogo('Voltar as parcelas de ' + (c.nomeEvento || c.nome) + ' como estavam antes de organizar pelo extrato (' + o.anteriores.length + ' parcelas)?', () => {
     const atuais = _planoParcelasDoContrato(c).filter(f => !f.isRecebidoAMais);
-    if (atuais.some(f => f.descricao === 'Restante' && (f.status === 'pago' || (f.extratoParciais || []).length || f.aprovacaoPendente))) {
-      alert2('O "Restante" já recebeu pagamento depois da organização — desfaça esse pagamento antes.', 'error');
+    if (atuais.some(f => f.descricao === 'Restante' && (f.status === 'pago' || (f.extratoParciais || []).length || f.aprovacaoPendente)) || atuais.some(f => f.issRetido)) {
+      alert2('Uma parcela já recebeu pagamento ou ISS retido depois da organização — desfaça isso antes.', 'error');
       return;
     }
     const ids = {};
@@ -2390,8 +2390,35 @@ function _finFaltaDaParcela(f) {
   return Math.round((_finPrevisto(f) - (f.valorPago != null ? Number(f.valorPago) || 0 : Number(f.valorNum) || 0)) * 100) / 100;
 }
 function _finPodeInformarIss(f) {
-  if (_finSouAdmin() && f.status === 'pendente' && !f.aprovacaoPendente && !f.isRecebidoAMais && _finParcial(f) > 0.009) return _finEmAberto(f) > 0.009;
+  // Em aberto: basta o cliente já ter pago algo neste contrato (o PIX líquido
+  // pode estar em outra linha e a retenção sobrar sozinha no "Restante").
+  if (_finSouAdmin() && f.status === 'pendente' && !f.aprovacaoPendente && !f.isRecebidoAMais && _finEmAberto(f) > 0.009) return !!_finUltimoRecebimento(f);
+  // Quitada só com ISS (nada entrou nela): para mudar, usa o Desfazer.
+  if (f.status === 'pago' && f.issRetido && !(Number(f.valorPago) > 0)) return false;
   return _finSouAdmin() && f.status === 'pago' && !f.isRecebidoAMais && !f._quitadoPorAjuste && (!!f.issRetido || _finFaltaDaParcela(f) > 0.009);
+}
+// Último dinheiro que entrou: PIX parcial da própria parcela ou, sem ele, o
+// último pagamento do mesmo contrato. null = cliente ainda não pagou nada.
+function _finUltimoRecebimento(f) {
+  const dePix = o => (o.extratoParciais || []).map(eid => (D.extratoBancario || []).find(e => e.id === eid)).filter(Boolean)
+    .map(e => ({ data: e.data || '', extratoId: e.id, forma: /PIX/i.test(e.lancamento || '') ? 'pix' : 'transferencia' }));
+  const ultimo = l => l.sort((a, b) => a.data.localeCompare(b.data))[l.length - 1] || null;
+  if (_finParcial(f) > 0.009) return ultimo(dePix(f));
+  const chave = _finChaveContrato(f);
+  const l = [];
+  (D.financeiro || []).forEach(o => {
+    if (o.id === f.id || _finChaveContrato(o) !== chave) return;
+    if (o.status === 'pago' && (o.valorPago != null ? Number(o.valorPago) : Number(o.valorNum)) > 0) l.push({ data: o.dataPagamento || '', extratoId: '', forma: '' });
+    else if (_finParcial(o) > 0.009) dePix(o).forEach(x => l.push({ data: x.data, extratoId: '', forma: '' }));
+  });
+  return ultimo(l);
+}
+// Teto legal do ISS: 5%. Referência = contrato + fechamento do evento.
+function _finIssTeto(f) {
+  const chave = _finChaveContrato(f);
+  const c = _finContratoDaParcela(f);
+  const fch = (D.financeiro || []).filter(o => o.isFechamento && _finChaveContrato(o) === chave).reduce((s, o) => s + (o.valorOriginal !== undefined ? Number(o.valorOriginal) || 0 : Number(o.valorNum) || 0), 0);
+  return Math.round(((c ? _finValorDoContrato(c) : _finPrevisto(f)) + fch) * 5) / 100;
 }
 // Lê os campos. diferenca = previsto − pago: o ISS não pode passar disso.
 function _finIssLer(txt, nf, diferenca) {
@@ -2403,7 +2430,7 @@ function _finIssLer(txt, nf, diferenca) {
   if (valor > diferenca + 0.009) return { erro: 'O ISS retido (' + fR(valor) + ') é maior que a diferença entre o previsto e o pago (' + fR(Math.max(0, diferenca)) + '). Em "Valor pago" vai só o que entrou na conta.' };
   return { iss: { valor, nf: String(nf || '').trim(), por: (typeof perfilAtual !== 'undefined' && perfilAtual) || '', em: new Date().toISOString() } };
 }
-// Parcela já baixada: informa (ou corrige) o ISS sem desfazer o pagamento.
+// Informa (ou corrige) o ISS sem desfazer nenhum pagamento.
 function finIssAbrir(id) {
   const f = (D.financeiro || []).find(x => x.id === id);
   if (!f || !_finPodeInformarIss(f)) return;
@@ -2418,15 +2445,17 @@ function finIssAbrir(id) {
   }
   const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const falta = _finFaltaDaParcela(f);
-  const valor = f.issRetido ? f.issRetido.valor : falta;
+  // Só sugere a diferença quando ela pode ser ISS (até 5%).
+  const sugere = falta <= _finIssTeto(f) + 0.009;
+  const valor = f.issRetido ? f.issRetido.valor : sugere ? falta : 0;
   document.getElementById('mfin-iss-corpo').innerHTML =
     `<div style="font-size:13px;font-weight:600">${esc((f.evento || f.contrato || '') + ' — ' + (f.descricao || ''))}</div>
     <div style="font-size:12px;color:var(--text2);margin:6px 0 12px">Previsto ${fR(_finPrevisto(f))} · pago ${fR(f.status !== 'pago' ? _finParcial(f) : f.valorPago != null ? f.valorPago : f.valorNum)} · diferença <b>${fR(falta)}</b></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div><label class="lbl">ISS retido (R$)</label><input type="text" id="mfin-iss-valor" class="inp" style="width:100%;box-sizing:border-box" value="${(Number(valor) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}"></div>
+      <div><label class="lbl">ISS retido (R$)</label><input type="text" id="mfin-iss-valor" class="inp" style="width:100%;box-sizing:border-box" value="${Number(valor) ? Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}" placeholder="0,00"></div>
       <div><label class="lbl">Número da NF</label><input type="text" id="mfin-iss-nf" class="inp" style="width:100%;box-sizing:border-box" value="${esc(f.issRetido && f.issRetido.nf)}"></div>
     </div>
-    <div style="font-size:11px;color:var(--text3);margin-top:10px">O campo já vem com a diferença. Confira com a NF antes de salvar${f.status !== 'pago' ? ': a parcela será quitada com o que já entrou + o ISS' : ': se o imposto for menor, o resto continua como diferença'}. O valor recebido não muda.</div>
+    <div style="font-size:11px;color:var(--text3);margin-top:10px">${valor ? 'O campo já vem com o valor. ' : ''}Confira com a NF antes de salvar: se o imposto for menor que a diferença, o resto continua ${f.status !== 'pago' ? 'em aberto' : 'como diferença'}. O valor recebido não muda.</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
       ${f.issRetido ? `<button class="btn" onclick="finIssSalvar('${f.id}', true)" style="background:var(--bg3);color:var(--red)">Remover ISS</button>` : ''}
       <button class="btn" onclick="closeM('mfin-iss')" style="background:var(--bg3)">Cancelar</button>
@@ -2434,7 +2463,7 @@ function finIssAbrir(id) {
     </div>`;
   openM('mfin-iss');
 }
-function finIssSalvar(id, remover) {
+function finIssSalvar(id, remover, confirmado) {
   const f = (D.financeiro || []).find(x => x.id === id);
   if (!f || !_finPodeInformarIss(f)) { closeM('mfin-iss'); alert2('Esta parcela mudou. Confira e tente de novo.', 'error'); return; }
   let iss = null;
@@ -2442,21 +2471,35 @@ function finIssSalvar(id, remover) {
     const r = _finIssLer(document.getElementById('mfin-iss-valor').value, document.getElementById('mfin-iss-nf').value, _finFaltaDaParcela(f));
     if (r.erro || !r.iss) { alert2(r.erro || 'Informe o valor do ISS retido.', 'error'); return; }
     iss = r.iss;
+    const teto = _finIssTeto(f);
+    if (!confirmado && iss.valor > teto + 0.009) {
+      sisDialogo('O ISS informado (' + fR(iss.valor) + ') passa de 5% do valor do evento (' + fR(teto) + '), que é o máximo do ISS. Confira com a NF.\n\nRegistrar mesmo assim?', () => finIssSalvar(id, false, true), { ok: 'Registrar' });
+      return;
+    }
   }
-  // Parcela aberta com PIX parcial: só quita se PIX + ISS fecham o previsto.
   if (f.status !== 'pago') {
-    const resta = Math.round((_finFaltaDaParcela(f) - (iss ? iss.valor : 0)) * 100) / 100;
-    if (!iss || resta > 0.009) { alert2('Com esse ISS ainda faltam ' + fR(resta) + '. A parcela só é quitada quando os PIX mais o ISS fecham o valor previsto.', 'error'); return; }
-    const pix = (f.extratoParciais || []).map(eid => (D.extratoBancario || []).find(e => e.id === eid)).filter(Boolean)
-      .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
-    const ult = pix[pix.length - 1];
-    if (!ult) { alert2('Não achei o PIX parcial desta parcela no extrato. Confira na Conciliação Bancária.', 'error'); return; }
-    const res = _finAplicarPagamento(f, { valorPago: _finParcial(f), dataPagamento: ult.data, formaPagamento: /PIX/i.test(ult.lancamento || '') ? 'pix' : 'transferencia',
-      temComprovante: false, comprovanteTipo: '', comprovanteNome: 'Extrato bancário ' + fd(ult.data), issRetido: iss });
-    f.extratoId = ult.id; f.recebidoParcial = 0;
+    if (!iss) return;
+    const ult = _finUltimoRecebimento(f);
+    const fmt = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+    const resta = Math.round((_finFaltaDaParcela(f) - iss.valor) * 100) / 100;
+    let alvo = f;
+    if (resta > 0.009) {
+      // ISS menor que o que falta: vira uma linha própria e a parcela segue
+      // em aberto só com o resto. A soma das parcelas não muda.
+      const r2 = v => Math.round(v * 100) / 100;
+      alvo = { id: _gerarId('FIN'), contratoId: f.contratoId || '', contrato: f.contrato || '', evento: f.evento || '', data: f.data || '', tipo: f.tipo || '', convidados: f.convidados || '',
+        descricao: 'ISS retido', vencimento: ult.data, ordemParcela: f.ordemParcela, valorNum: iss.valor, valor: fmt(iss.valor), status: 'pendente' };
+      if (f.valorOriginal !== undefined) f.valorOriginal = r2(Number(f.valorOriginal) - iss.valor);
+      f.valorNum = r2(Number(f.valorNum) - iss.valor); f.valor = fmt(f.valorNum);
+      D.financeiro.splice(D.financeiro.indexOf(f), 0, alvo);
+    }
+    const parcial = _finParcial(alvo);
+    _finAplicarPagamento(alvo, { valorPago: parcial, dataPagamento: ult.data, formaPagamento: ult.forma,
+      temComprovante: false, comprovanteTipo: '', comprovanteNome: parcial ? 'Extrato bancário ' + fd(ult.data) : '', issRetido: iss });
+    if (parcial) { alvo.extratoId = ult.extratoId; alvo.recebidoParcial = 0; }
     closeM('mfin-iss');
     sv('financeiro'); _finRefresh();
-    alert2(res.msg, 'success');
+    alert2('ISS retido registrado. ' + (resta > 0.009 ? 'Ainda faltam ' + fR(resta) + ' nesta parcela.' : 'Parcela quitada.'), 'success');
     return;
   }
   f.issRetido = iss;
