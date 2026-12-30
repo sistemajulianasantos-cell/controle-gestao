@@ -622,7 +622,15 @@ function _concVincular(e, f) {
   if (!e || !f) return;
   if (f.extratoId && f.extratoId !== e.id) { alert2('Essa parcela já está ligada a outro lançamento do extrato.', 'error'); return; }
   var cab = 'PIX de ' + fR(e.valor) + ' (' + (e.razao || e.lancamento) + ', ' + fd(e.data) + ') →\n' + _concTextoParcela(f) + '\n\n';
+  var eraPago = f.status, eraFalta = _concRestante(f);
   var concluir = function(tipo) {
+    var eAtual = _concLista().find(function(x) { return x.id === e.id; }), fAtual = _concParcela(f.id);
+    if (!eAtual || !fAtual || _concConciliada(eAtual) || fAtual.status !== eraPago || fAtual.aprovacaoPendente || Math.abs(_concRestante(fAtual) - eraFalta) > 0.009) {
+      closeM('mconc-vincular'); rConciliacao();
+      alert2('Outra pessoa mexeu nessa parcela enquanto a janela estava aberta. Nada foi gravado: abra de novo e confira.', 'error');
+      return;
+    }
+    e = eAtual; f = fAtual;
     var r = _concAplicarVinculo(e, f, tipo);
     sv('financeiro'); sv('extratoBancario');
     closeM('mconc-vincular');
@@ -988,13 +996,36 @@ function _concCriarParcelaIntegral(c) {
 
 // idx = posição do contrato em D.contratos (o código pode se repetir em
 // contratos antigos — a posição garante abrir exatamente o escolhido).
-function concAbrirDistribuir(entradaId, contratoId, idx) {
-  var e = _concLista().find(function(x) { return x.id === entradaId; });
+// Um PIX pode pagar mais de um evento (12-30: cliente com dois eventos em dias
+// diferentes e um pagamento só): concAdicionarEvento soma outro contrato à janela.
+function _concContratoIdx(contratoId, idx) {
   var porIdx = idx != null && idx >= 0 ? (D.contratos || [])[idx] : null;
-  var c = porIdx && porIdx.id === contratoId ? porIdx : (D.contratos || []).find(function(x) { return x.id === contratoId; });
+  return porIdx && porIdx.id === contratoId ? porIdx : (D.contratos || []).find(function(x) { return x.id === contratoId; });
+}
+function _concNaJanela(c) {
+  return _concDistrib.contratos.some(function(x) { return x === c || (x.id === c.id && x.nome === c.nome && x.data === c.data); });
+}
+function concAdicionarEvento(contratoId, idx) {
+  var c = _concContratoIdx(contratoId, idx);
+  if (!_concDistrib || !c || _concNaJanela(c)) return;
+  _concDistribAbrir(_concDistrib.entradaId, _concDistrib.contratos.concat(c));
+}
+function concTirarEvento(pos) {
+  if (!_concDistrib || _concDistrib.contratos.length < 2) return;
+  _concDistribAbrir(_concDistrib.entradaId, _concDistrib.contratos.filter(function(c, i) { return i !== pos; }));
+}
+function _concNomeEvento(c) { return ((c && (c.nomeEvento || c.nome)) || '') + (c && c.data ? ' (' + fd(c.data) + ')' : ''); }
+function concAbrirDistribuir(entradaId, contratoId, idx) {
+  var c = _concContratoIdx(contratoId, idx);
+  if (c) _concDistribAbrir(entradaId, [c]);
+}
+function _concDistribAbrir(entradaId, contratos) {
+  var e = _concLista().find(function(x) { return x.id === entradaId; });
+  var c = contratos[0], varios = contratos.length > 1;
   if (!e || !c) return;
-  var abertas = _concParcelasAbertas(c);
-  _concDistrib = { entradaId: entradaId, contratoId: contratoId, contrato: c, abertas: abertas.map(function(f) { return f.id; }), objs: abertas };
+  var abertas = [], donos = [];
+  contratos.forEach(function(ct) { _concParcelasAbertas(ct).forEach(function(f) { abertas.push(f); donos.push(ct); }); });
+  _concDistrib = { entradaId: entradaId, contratoId: c.id, contrato: c, contratos: contratos, donos: donos, abertas: abertas.map(function(f) { return f.id; }), objs: abertas };
   _concModalEl();
   var emAberto = abertas.reduce(function(s, f) { return s + _concRestante(f); }, 0);
   document.getElementById('mconc-corpo').innerHTML =
@@ -1002,20 +1033,25 @@ function concAbrirDistribuir(entradaId, contratoId, idx) {
       '<div style="font-weight:600;color:var(--text)">' + _concEsc(e.razao || e.lancamento) + ' <span style="font-family:var(--mono);color:var(--green);margin-left:6px">' + fR(e.valor) + '</span></div>' +
       '<div style="color:var(--text3)">' + fd(e.data) + (e.cpf ? ' · ' + _concEsc(e.cpf) : '') + ' · ' + _concEsc(e.lancamento) + '</div>' +
     '</div>' +
-    '<div style="font-size:13px;color:var(--text);margin-bottom:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">Cliente: <b>' + _concEsc(c.nome || '') + '</b> <span style="color:var(--text3);font-size:11px">evento ' + fd(c.data) + '</span>' +
-      '<button class="btn-sm" onclick="var b=document.getElementById(\'mconc-troca\');b.style.display=b.style.display===\'none\'?\'\':\'none\'" style="background:var(--bg3);margin-left:auto">Trocar cliente</button></div>' +
+    contratos.map(function(ct, i) {
+      return '<div style="font-size:13px;color:var(--text);margin-bottom:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + (varios ? 'Evento ' + (i + 1) : 'Cliente') + ': <b>' + _concEsc(ct.nome || '') + '</b> <span style="color:var(--text3);font-size:11px">evento ' + fd(ct.data) + '</span>' +
+        (varios ? '<button class="btn-sm" onclick="concTirarEvento(' + i + ')" style="background:var(--bg3);margin-left:auto">Tirar</button>'
+          : '<button class="btn-sm" onclick="_concTrocaMostrar(false)" style="background:var(--bg3);margin-left:auto">Trocar cliente</button>') + '</div>';
+    }).join('') +
+    '<div style="margin-bottom:8px"><button class="btn-sm" onclick="_concTrocaMostrar(true)" style="background:var(--bg3)">Adicionar outro evento</button> <span style="font-size:11px;color:var(--text3)">se este pagamento foi de mais de um evento</span></div>' +
     '<div id="mconc-troca" style="display:none;margin-bottom:10px">' +
-      '<input id="mconc-troca-busca" class="inp" type="text" placeholder="Buscar o cliente certo pelo nome" oninput="_concTrocaBuscar()" style="width:100%;box-sizing:border-box">' +
+      '<input id="mconc-troca-busca" class="inp" type="text" placeholder="Buscar pelo nome do cliente ou do evento" oninput="_concTrocaBuscar()" style="width:100%;box-sizing:border-box">' +
       '<div id="mconc-troca-lista"></div>' +
     '</div>' +
-    '<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Em aberto no contrato: <b>' + fR(emAberto) + '</b>. Distribua o PIX entre as parcelas:</div>' +
+    '<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Em aberto ' + (varios ? 'nos ' + contratos.length + ' eventos' : 'no contrato') + ': <b>' + fR(emAberto) + '</b>. Distribua o PIX entre as parcelas:</div>' +
     (abertas.length ? '<table style="width:100%;border-collapse:collapse;font-size:12px">' + abertas.map(function(f, i) {
-      return '<tr style="border-top:1px solid var(--border)">' +
+      return (varios && donos[i] !== donos[i - 1] ? '<tr><td colspan="2" style="padding:10px 4px 4px;font-weight:700;color:var(--text)">' + _concEsc(_concNomeEvento(donos[i])) + '</td></tr>' : '') +
+        '<tr style="border-top:1px solid var(--border)">' +
         '<td style="padding:6px 4px;color:var(--text)">' + _concEsc(f.descricao || 'Parcela') + '<div style="font-size:10px;color:var(--text3)">' + (f.vencimento ? 'vence ' + fd(f.vencimento) + ' · ' : '') + 'falta ' + fR(_concRestante(f)) + '</div></td>' +
         '<td style="padding:6px 4px;text-align:right;width:140px"><input id="mconc-dist-' + i + '" class="inp" type="text" inputmode="decimal" oninput="_concDistribAtualizar()" style="width:120px;text-align:right"></td>' +
       '</tr>';
     }).join('') + '</table>'
-      : '<div style="font-size:12px;color:var(--amber)">Este contrato não tem parcela em aberto — o PIX inteiro fica como "A mais", aguardando decisão do administrador.</div>') +
+      : '<div style="font-size:12px;color:var(--amber)">Não há parcela em aberto — o PIX inteiro fica como "A mais", aguardando decisão do administrador.</div>') +
     '<div id="mconc-dist-resumo" style="font-size:12px;margin-top:10px"></div>' +
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">' +
       (abertas.length ? '<button class="btn" onclick="_concDistribAuto()" style="background:var(--bg3)">Preencher automático</button><button class="btn" onclick="_concDistribLimpar()" style="background:var(--bg3)">Limpar</button>' : '') +
@@ -1027,22 +1063,32 @@ function concAbrirDistribuir(entradaId, contratoId, idx) {
 }
 
 // "Trocar cliente" na distribuição: busca contratos pelo nome.
+function _concTrocaMostrar(somar) {
+  var b = document.getElementById('mconc-troca'), campo = document.getElementById('mconc-troca-busca');
+  if (!b || !_concDistrib) return;
+  var fechar = b.style.display !== 'none' && !!_concDistrib.somar === somar;
+  _concDistrib.somar = somar;
+  b.style.display = fechar ? 'none' : '';
+  // Outro evento costuma ser da mesma pessoa: já lista os contratos dela.
+  if (campo) campo.value = somar ? (_concTokens(_concDistrib.contrato.nome)[0] || '') : '';
+  _concTrocaBuscar();
+}
 function _concTrocaBuscar() {
   var el = document.getElementById('mconc-troca-lista');
   if (!el || !_concDistrib) return;
   var termo = _concTokens((document.getElementById('mconc-troca-busca') || {}).value || '');
   if (!termo.length) { el.innerHTML = ''; return; }
   var lista = (D.contratos || []).map(function(c, i) { return { c: c, i: i }; }).filter(function(x) {
-    if (x.c.status === 'cancelado') return false;
+    if (x.c.status === 'cancelado' || (_concDistrib.somar && _concNaJanela(x.c))) return false;
     var tok = _concTokens([x.c.nome, x.c.nomeEvento].filter(Boolean).join(' '));
     return termo.every(function(t) { return tok.some(function(w) { return w.indexOf(t) === 0; }); });
   }).slice(0, 8);
   el.innerHTML = lista.length ? lista.map(function(x) {
     var aberto = _concParcelasAbertas(x.c).reduce(function(s, f) { return s + _concRestante(f); }, 0);
-    return '<div onclick="concAbrirDistribuir(\'' + _concDistrib.entradaId + '\',\'' + x.c.id + '\',' + x.i + ')" style="display:flex;gap:10px;padding:7px 10px;border-bottom:1px solid var(--border);cursor:pointer;font-size:12px" onmouseover="this.style.background=\'var(--bg3)\'" onmouseout="this.style.background=\'\'">' +
+    return '<div onclick="' + (_concDistrib.somar ? 'concAdicionarEvento(' : 'concAbrirDistribuir(\'' + _concDistrib.entradaId + '\',') + '\'' + x.c.id + '\',' + x.i + ')" style="display:flex;gap:10px;padding:7px 10px;border-bottom:1px solid var(--border);cursor:pointer;font-size:12px" onmouseover="this.style.background=\'var(--bg3)\'" onmouseout="this.style.background=\'\'">' +
       '<div style="flex:1"><b style="color:var(--text)">' + _concEsc(x.c.nome || '') + '</b><div style="color:var(--text3)">' + _concEsc(x.c.nomeEvento && x.c.nomeEvento !== x.c.nome ? x.c.nomeEvento + ' · ' : '') + 'evento ' + fd(x.c.data) + '</div></div>' +
       '<div style="text-align:right;font-size:11px;color:var(--text3)">em aberto<div style="font-family:var(--mono);color:var(--text)">' + fR(aberto) + '</div></div></div>';
-  }).join('') : '<div style="font-size:12px;color:var(--text3);padding:6px 2px">Nenhum cliente com esse nome.</div>';
+  }).join('') : '<div style="font-size:12px;color:var(--text3);padding:6px 2px">' + (_concDistrib.somar ? 'Nenhum outro evento com esse nome.' : 'Nenhum cliente com esse nome.') + '</div>';
 }
 
 // Preenche das parcelas mais antigas para as mais novas, até acabar o PIX.
@@ -1051,7 +1097,7 @@ function _concDistribAuto() {
   var e = _concLista().find(function(x) { return x.id === _concDistrib.entradaId; });
   var resto = e ? e.valor : 0;
   // PIX com o valor exato de uma parcela (ex.: o Fechamento) vai inteiro nela.
-  var exata = _concDistrib.objs.findIndex(function(f) { return f && Math.abs(_concRestante(f) - resto) <= 0.01; });
+  var exata = _concDistrib.contratos.length > 1 ? -1 : _concDistrib.objs.findIndex(function(f) { return f && Math.abs(_concRestante(f) - resto) <= 0.01; });
   if (exata !== -1) {
     _concDistrib.abertas.forEach(function(id, i) {
       var el = document.getElementById('mconc-dist-' + i);
@@ -1084,7 +1130,7 @@ function _concDistribLer() {
     var f = _concDistrib.objs[i];
     if (v > 0 && f) {
       if (v > _concRestante(f) + 0.009) erro = (f.descricao || 'Parcela') + ': ponha no máximo ' + fR(_concRestante(f)) + ' (o que falta) — o que sobrar do PIX vai para "A mais".';
-      alocs.push({ f: f, valor: v });
+      alocs.push({ f: f, valor: v, c: _concDistrib.donos[i] });
     }
   });
   var soma = Math.round(alocs.reduce(function(s, a) { return s + a.valor; }, 0) * 100) / 100;
@@ -1098,7 +1144,7 @@ function _concDistribAtualizar() {
   if (!el || !_concDistrib) return;
   var r = _concDistribLer();
   el.innerHTML = 'Distribuído: <b style="font-family:var(--mono)">' + fR(r.soma) + '</b>' +
-    (r.sobra > 0.009 ? ' · <span style="color:var(--amber)">Sobra ' + fR(r.sobra) + ' → fica como "A mais" no contrato, aguardando decisão do administrador (abater ou manter como receita)</span>' : '') +
+    (r.sobra > 0.009 ? ' · <span style="color:var(--amber)">Sobra ' + fR(r.sobra) + ' → fica como "A mais" ' + (_concDistrib.contratos.length > 1 ? 'em ' + _concEsc(_concNomeEvento(_concDistrib.contrato)) : 'no contrato') + ', aguardando decisão do administrador (abater ou manter como receita)</span>' : '') +
     (r.erro ? '<div style="color:var(--red);margin-top:4px">' + _concEsc(r.erro) + '</div>' : '');
 }
 
@@ -1108,19 +1154,38 @@ function concSalvarDistribuicao() {
   if (r.erro) { alert2(r.erro, 'error'); return; }
   if (!r.alocs.length && !(r.sobra > 0.009)) { alert2('Distribua o valor em pelo menos uma parcela.', 'error'); return; }
   var c = _concDistrib.contrato || (D.contratos || []).find(function(x) { return x.id === _concDistrib.contratoId; });
-  var e = r.e;
+  var e = r.e, varios = _concDistrib.contratos.length > 1;
+  var eventos = _concDistrib.contratos.filter(function(ct) { return r.alocs.some(function(a) { return a.c === ct; }); });
+  if (varios && eventos.length < _concDistrib.contratos.length) { alert2('Há evento sem nenhum valor. Ponha a parte de cada evento, ou tire o que não faz parte deste pagamento.', 'error'); return; }
+  var antes = r.alocs.map(function(a) { return _concRestante(a.f); });
   var resumo = r.alocs.map(function(a) {
-    return '• ' + (a.f.descricao || 'Parcela') + ': ' + fR(a.valor) + (a.valor >= _concRestante(a.f) - 0.009 ? ' (quita)' : ' (parcial, falta ' + fR(_concRestante(a.f) - a.valor) + ')');
+    return '• ' + (varios ? _concNomeEvento(a.c) + ' — ' : '') + (a.f.descricao || 'Parcela') + ': ' + fR(a.valor) + (a.valor >= _concRestante(a.f) - 0.009 ? ' (quita)' : ' (parcial, falta ' + fR(_concRestante(a.f) - a.valor) + ')');
   }).join('\n') + (r.sobra > 0.009 ? '\n• A mais: ' + fR(r.sobra) + ' (aguardando decisão do administrador)' : '');
   // PIX único quitando 2+ parcelas inteiras → vira 1 parcela "Pagamento único" (pedido 12-07).
-  var quitaInteiras = r.alocs.filter(function(a) { return a.valor >= _concRestante(a.f) - 0.009 && !(a.f.extratoParciais || []).length; }).length;
-  if (quitaInteiras >= 2) resumo += '\n\nFoi um pagamento só: as ' + quitaInteiras + ' parcelas quitadas viram 1 parcela "Pagamento único" (o valor não muda).';
-  sisDialogo('Distribuir o PIX de ' + fR(e.valor) + ' no contrato de ' + (c ? c.nome : '') + ':\n\n' + resumo, function() {
+  // Com mais de um evento, junta só dentro de cada evento.
+  var juntar = eventos.some(function(ct) {
+    return r.alocs.filter(function(a) { return a.c === ct && a.valor >= _concRestante(a.f) - 0.009 && !(a.f.extratoParciais || []).length; }).length >= 2;
+  });
+  if (juntar) resumo += '\n\nFoi um pagamento só: as parcelas quitadas ' + (varios ? 'de cada evento ' : '') + 'viram 1 parcela "Pagamento único" (o valor não muda).';
+  sisDialogo('Distribuir o PIX de ' + fR(e.valor) + ' ' + (varios ? 'entre ' + eventos.length + ' eventos' : 'no contrato de ' + (c ? c.nome : '')) + ':\n\n' + resumo, function() {
+    // Outra pessoa pode ter dado baixa com esta janela aberta: usa a parcela
+    // como está agora e, se ela mudou, não grava por cima.
+    e = _concLista().find(function(x) { return x.id === e.id; });
+    var mudou = !e || _concConciliada(e);
+    r.alocs.forEach(function(a, i) {
+      if (a.f.virtual) { if (!_concParcelasAbertas(a.c).some(function(f) { return f.virtual; })) mudou = true; return; }
+      var atual = _concParcela(a.f.id);
+      if (!atual || atual.status === 'pago' || atual.aprovacaoPendente || Math.abs(_concRestante(atual) - antes[i]) > 0.009) mudou = true;
+      else a.f = atual;
+    });
+    if (mudou) { closeM('mconc-vincular'); rConciliacao(); alert2('Outra pessoa mexeu nessas parcelas enquanto a janela estava aberta. Nada foi gravado: abra de novo e confira.', 'error'); return; }
     var msgs = _concAplicarDistribuicao(e, r.alocs, r.sobra, c);
-    if (quitaInteiras >= 2 && typeof _finJuntarPagamentoUnico === 'function' && _finJuntarPagamentoUnico(e.id)) msgs.texto += ' Parcelas juntadas em 1 pagamento.';
+    var juntou = false;
+    if (juntar && typeof _finJuntarPagamentoUnico === 'function') while (_finJuntarPagamentoUnico(e.id)) juntou = true;
+    if (juntou) msgs.texto += ' Parcelas juntadas em 1 pagamento.';
     sv('financeiro'); sv('extratoBancario');
     closeM('mconc-vincular');
-    alert2(msgs.aguardando ? msgs.texto : 'PIX distribuído no contrato. ' + msgs.texto, msgs.aguardando || r.sobra > 0.009 ? 'error' : 'success');
+    alert2(msgs.aguardando ? msgs.texto : (varios ? 'Pagamento dividido entre os eventos. ' : 'PIX distribuído no contrato. ') + msgs.texto, msgs.aguardando || r.sobra > 0.009 ? 'error' : 'success');
     rConciliacao();
   }, { ok: 'Distribuir' });
 }
@@ -1130,7 +1195,7 @@ function _concAplicarDistribuicao(e, alocs, sobra, c) {
   e.distribuicao = {};
   var textos = [], aguardando = false;
   alocs.forEach(function(a) {
-    if (a.f.virtual && c) a.f = _concCriarParcelaIntegral(c); // valor integral → parcela de verdade
+    if (a.f.virtual && (a.c || c)) a.f = _concCriarParcelaIntegral(a.c || c); // valor integral → parcela de verdade
     var f = a.f;
     e.distribuicao[f.id] = a.valor;
     f.extratoParciais = (f.extratoParciais || []).concat(e.id);
@@ -1174,7 +1239,7 @@ function _concAplicarDistribuicao(e, alocs, sobra, c) {
 
 function _concDesfazerDistribuicao(e) {
   var partes = Object.keys(e.distribuicao || {}).map(function(pid) { return _concParcela(pid); }).filter(Boolean);
-  sisDialogo('Desfazer a distribuição deste PIX de ' + fR(e.valor) + '?\n\n' + partes.map(function(f) { return '• ' + (f.descricao || 'Parcela') + ' (' + fR(e.distribuicao[f.id]) + ')'; }).join('\n') +
+  sisDialogo('Desfazer a distribuição deste PIX de ' + fR(e.valor) + '?\n\n' + partes.map(function(f) { return '• ' + (f.evento || f.contrato || '') + ' — ' + (f.descricao || 'Parcela') + ' (' + fR(e.distribuicao[f.id]) + ')'; }).join('\n') +
     '\n\nParcelas quitadas por ele voltam a ficar pendentes (com os outros PIX ligados a elas); o "A mais" é apagado.', function() {
     partes.forEach(function(f) {
       if (f.isRecebidoAMais) {
@@ -1284,10 +1349,13 @@ function _concLinhaHTML(e, s) {
       '<div style="font-size:10px;color:var(--text3)">fora do contrato' + (e.servico.dataEvento ? ' · evento ' + fd(e.servico.dataEvento) : '') + (e.servico.por ? ' · ' + _concEsc(e.servico.por) : '') + '</div>' +
       '<button class="btn-sm" onclick="concPixServicoDesfazer(\'' + e.id + '\')" style="background:var(--bg3);margin-top:4px">Desfazer</button>';
   } else if (conciliada) {
+    var chavesEv = {};
+    Object.keys(e.distribuicao || {}).forEach(function(pid) { var p = _concParcela(pid); if (p) chavesEv[(D.contratos || []).indexOf(_concContratoDaParcela(p))] = true; });
+    var variosEv = Object.keys(chavesEv).length > 1;
     var textoVinculo = e.modo === 'distribuido'
-      ? (f ? (f.evento || f.contrato || '') : '') + ' — distribuído: ' + Object.keys(e.distribuicao || {}).map(function(pid) {
+      ? (variosEv ? 'Dividido entre eventos: ' : (f ? (f.evento || f.contrato || '') : '') + ' — distribuído: ') + Object.keys(e.distribuicao || {}).map(function(pid) {
           var p = _concParcela(pid);
-          return (p ? (p.isRecebidoAMais ? 'A mais' : (p.descricao || 'parcela').split(' —')[0]) : 'parcela') + ' ' + fR(e.distribuicao[pid]) +
+          return (variosEv && p ? (p.evento || p.contrato || '') + ' ' + fd(p.data) + ' — ' : '') + (p ? (p.isRecebidoAMais ? 'A mais' : (p.descricao || 'parcela').split(' —')[0]) : 'parcela') + ' ' + fR(e.distribuicao[pid]) +
             (p && !p.isRecebidoAMais && p.status !== 'pago' ? ' (parcial)' : '');
         }).join(' · ')
       : _concTextoParcela(f);

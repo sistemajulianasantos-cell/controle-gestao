@@ -646,9 +646,10 @@ function _finParcelasJuntaveis(extratoId) {
     !f.aprovacaoPendente && !f.comprovante && !f.temComprovante && !f.issRetido &&
     !(f.excedente && f.excedente.status !== 'pendente') && !(f._ajustes || []).length &&
     (f.extratoParciais || [extratoId]).every(id => id === extratoId));
-  // Todas do mesmo contrato.
+  // Só junta dentro do mesmo contrato (um PIX pode pagar mais de um evento).
   const chave = f => f.contratoId || ((f.contrato || f.evento || '') + '|' + (f.data || ''));
-  return lista.length >= 2 && lista.every(f => chave(f) === chave(lista[0])) ? lista : [];
+  const doPar = lista.find(f => lista.some(x => x !== f && chave(x) === chave(f)));
+  return doPar ? lista.filter(f => chave(f) === chave(doPar)) : [];
 }
 
 function _finCopiaPendente(f) {
