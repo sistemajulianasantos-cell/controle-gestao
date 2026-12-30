@@ -2462,7 +2462,7 @@
 
 <script type="module">
 import { initializeApp }    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeFirestore, getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, runTransaction, onSnapshot, query, where, documentId, deleteField }
+import { initializeFirestore, getFirestore, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, runTransaction, onSnapshot, query, where, documentId, deleteField }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, inMemoryPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -2486,6 +2486,13 @@ const DOC_ID = "principal";
 
 // ─── SALVAR ──────────────────────────────────────────────────────────────────
 window.svFirebase = async function(chave) {
+  // Trava: sem a leitura completa do servidor, D está vazio ou pela metade e
+  // gravar apagaria o que está salvo.
+  if (!window._leituraCompleta) {
+    console.error('Gravação bloqueada, dados não carregados:', chave);
+    if (typeof window.alert2 === 'function') window.alert2('Os dados não carregaram por completo, então nada foi salvo. Recarregue a página.', 'error');
+    return;
+  }
   try {
     const preloadIds     = new Set(FESTAS_PRELOAD.map(f => f.id));
     const preloadQbrKeys = new Set(QUEBRAS_PRELOAD.map(q => q.prod+"|"+q.data+"|"+q.qtd));
@@ -3007,14 +3014,51 @@ function _ouvirFinanceiroEmTempoReal() {
 }
 
 // ─── CARREGAR ────────────────────────────────────────────────────────────────
+// Fotos (1 documento cada) moram na mesma coleção "dados", mas cada tela busca
+// a sua quando precisa: ler todas a cada entrada deixava o login muito lento.
+// Lê as faixas de nomes ENTRE os prefixos de foto ('`' é o caractere logo
+// depois de '_'). Novo tipo de foto em "dados" = incluir o prefixo aqui.
+const FOTO_PREFIXOS = ['copoFoto', 'degFoto', 'fichaFoto', 'insumoFoto']; // em ordem alfabética
+function _faixasSemFotos() {
+  const faixas = [];
+  let de = null;
+  FOTO_PREFIXOS.forEach(p => { faixas.push([de, p + '_']); de = p + '`'; });
+  faixas.push([de, null]);
+  return faixas;
+}
+// Sempre do SERVIDOR: getDocs() comum, sem conexão, devolve lista vazia sem
+// erro, e o sistema abria zerado (12-30, contratos sumiram da tela).
+async function _lerDadosDoServidor() {
+  const TENTATIVAS = 3;
+  for (let t = 1; ; t++) {
+    try {
+      const partes = await Promise.all(_faixasSemFotos().map(([de, ate]) => {
+        const f = [];
+        if (de)  f.push(where(documentId(), '>=', de));
+        if (ate) f.push(where(documentId(), '<', ate));
+        return getDocsFromServer(query(collection(db, "dados"), ...f));
+      }));
+      const r = {};
+      partes.forEach(snap => snap.forEach(d => { if (d.id !== DOC_ID) r[d.id] = d.data().valor; }));
+      if (!Object.keys(r).length) throw new Error('O servidor não devolveu nenhum dado.');
+      return r;
+    } catch (e) {
+      if (t >= TENTATIVAS || (e && e.code === 'permission-denied')) throw e;
+      console.warn('Leitura dos dados falhou, tentando de novo (' + t + '):', e);
+      const erroEl = document.getElementById('login-erro');
+      if (erroEl) erroEl.textContent = 'Conexão lenta, tentando de novo...';
+      await new Promise(ok => setTimeout(ok, 1500 * t));
+    }
+  }
+}
+
 async function carregarDados() {
   try {
-    const colSnap = await getDocs(collection(db, "dados"));
-    const r = {};
-    colSnap.forEach(d => { if (d.id !== DOC_ID) r[d.id] = d.data().valor; });
+    const r = await _lerDadosDoServidor();
 
     // Migração automática: documento antigo único "dados/principal" → um documento por seção
-    const legadoSnap = await getDoc(doc(db, "dados", DOC_ID));
+    const legadoSnap = await getDocFromServer(doc(db, "dados", DOC_ID));
+    window._leituraCompleta = true; // libera svFirebase
     if (legadoSnap.exists()) {
       const legado    = legadoSnap.data();
       const pendentes = Object.keys(legado).filter(k => !(k in r));
