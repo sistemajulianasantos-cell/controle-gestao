@@ -2462,7 +2462,7 @@
 
 <script type="module">
 import { initializeApp }    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeFirestore, getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, onSnapshot, query, where, documentId, deleteField }
+import { initializeFirestore, getFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, collection, getDocs, deleteDoc, writeBatch, runTransaction, onSnapshot, query, where, documentId, deleteField }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInAnonymously, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, inMemoryPersistence }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -2581,47 +2581,15 @@ window.svFirebase = async function(chave) {
     }
 
     if (chave === 'financeiro') {
-      // Fatiado por ano (financeiro_AAAA) em vez de um documento único com
-      // TODAS as parcelas de todos os anos — um documento só cresceria pra
-      // sempre e acabaria estourando de novo o limite de 1MB do Firestore,
-      // mesmo sem nenhum comprovante embutido.
-      const porAno = {};
-      (D.financeiro || []).forEach(f => {
-        const ano = (f.data || f.vencimento || '').slice(0, 4) || 'outros';
-        (porAno[ano] || (porAno[ano] = [])).push(f);
-      });
-      // NÃO esvazia mais o documento legado "financeiro" automaticamente aqui.
-      // Se duas pessoas usarem o sistema ao mesmo tempo em abas diferentes (uma
-      // com código antigo, sem essa divisão por ano), a aba antiga continua
-      // escrevendo tudo no documento legado — se esse passo limpasse ele na
-      // sequência, apagava silenciosamente o que a outra pessoa acabou de
-      // salvar. Prefere duplicar (recuperável com "🧮 Verificar duplicatas") a
-      // apagar dado de verdade. Ver carregarDados(): a leitura já junta
-      // "financeiro" + "financeiro_AAAA" num array só, então nada fica invisível.
-
-      // Backup automático: antes de sobrescrever cada documento por ano, guarda
-      // o estado ATUAL dele (de antes dessa gravação) na coleção "backups".
-      // Guarda só a última versão anterior (não histórico completo) — o
-      // suficiente para desfazer uma gravação ruim (ex: baseada em dado
-      // desatualizado de duas pessoas editando ao mesmo tempo). Restaurável
-      // pelo botão "🛟 Restaurar backup" no Financeiro.
-      for (const ano of Object.keys(porAno)) {
-        try {
-          const atual = await getDoc(doc(db, "dados", "financeiro_" + ano));
-          if (atual.exists()) {
-            await setDoc(doc(db, "backups", "financeiro_" + ano), {
-              valor: atual.data().valor || [],
-              salvoEm: new Date().toISOString(),
-            });
-          }
-        } catch (e) { console.error('Erro ao criar backup de financeiro_' + ano + ':', e); }
-      }
-
-      const batch = writeBatch(db);
-      for (const [ano, lista] of Object.entries(porAno)) {
-        batch.set(doc(db, "dados", "financeiro_" + ano), { valor: lista });
-      }
-      await batch.commit();
+      // Fatiado por ano (financeiro_AAAA), pra não estourar 1MB por documento.
+      // 12-30: grava só as parcelas que ESTA aba mudou (comparando com a última
+      // versão do servidor que ela conhece) e junta com o que está no servidor
+      // na hora, dentro de uma transação. Antes regravava o ano inteiro com a
+      // cópia da aba: duas pessoas dando baixa ao mesmo tempo, a segunda
+      // apagava a baixa da primeira. As outras abas recebem a mudança ao vivo
+      // (_ouvirFinanceiroEmTempoReal). O documento legado "financeiro" nunca é
+      // regravado aqui (ver carregarDados, que junta tudo num array só).
+      await _gravarFinanceiro();
     }
 
     if (chave === 'propostaTemplateDocx' || chave === 'cardapioTemplateDocx' || chave === 'producaoTemplateDocx' || chave === 'fechamentoClienteTemplateDocx' || /^contratoTemplate/.test(chave)) {
@@ -2891,6 +2859,153 @@ function _ouvirCadastrosEmTempoReal() {
   });
 }
 
+// ─── FINANCEIRO: GRAVAÇÃO POR PARCELA + TEMPO REAL (12-30) ──────────────────
+// _finServidor guarda a última versão de cada documento financeiro* que esta
+// aba recebeu do servidor (lista crua). Com ela dá pra saber o que ESTA aba
+// mudou (diferente do servidor = mudança local ainda não gravada) e o que
+// OUTRA aba mudou (servidor diferente da versão anterior).
+const FIN_DOC_RE = /^financeiro(_(\d{4}|outros))?$/;
+const _finServidor = {};
+
+function _finDocDe(f) { return 'financeiro_' + ((f.data || f.vencimento || '').slice(0, 4) || 'outros'); }
+function _finJson(f) { try { return JSON.stringify(f); } catch (e) { return ''; } }
+// _finServidor e D.financeiro NUNCA dividem objetos: editar uma parcela em D
+// não pode mudar a cópia do servidor, senão a mudança não é vista nem gravada.
+function _finClone(lista) { return JSON.parse(JSON.stringify(lista || [])); }
+// Parcela sem id (antiga) é identificada pelo próprio conteúdo.
+function _finChave(f, json) { return (f && f.id) ? 'id:' + f.id : 'json:' + (json || _finJson(f)); }
+function _finMapa(lista) {
+  const m = new Map();
+  (lista || []).forEach(f => { if (f) { const j = _finJson(f); m.set(_finChave(f, j), j); } });
+  return m;
+}
+// Junta mudanças locais (upserts por chave, removidas) numa lista do servidor.
+function _finAplicar(lista, upserts, removidas) {
+  const usadas = new Set();
+  const out = [];
+  (lista || []).forEach(f => {
+    if (!f) return;
+    const k = _finChave(f);
+    if (removidas.has(k)) return;
+    // Repetida (mesmo id 2x): fica só 1 — "Verificar duplicatas" depende disso.
+    if (upserts.has(k)) { if (!usadas.has(k)) out.push(upserts.get(k)); usadas.add(k); return; }
+    out.push(f);
+  });
+  upserts.forEach((f, k) => { if (!usadas.has(k)) out.push(f); });
+  return out;
+}
+
+async function _gravarFinanceiro() {
+  const local = D.financeiro || [];
+  const legado = _finMapa(_finServidor['financeiro']);
+  const porDoc = {};
+  local.forEach(f => {
+    if (!f) return;
+    const j = _finJson(f), k = _finChave(f, j);
+    // Parcela que só existe no documento legado e não mudou: fica lá.
+    if (legado.get(k) === j && !_finMapa(_finServidor[_finDocDe(f)]).has(k)) return;
+    const m = porDoc[_finDocDe(f)] || (porDoc[_finDocDe(f)] = new Map());
+    m.set(k, { f, j, n: ((m.get(k) || {}).n || 0) + 1 });
+  });
+  const docs = new Set([...Object.keys(porDoc),
+    ...Object.keys(_finServidor).filter(d => d !== 'financeiro' && FIN_DOC_RE.test(d))]);
+
+  for (const d of docs) {
+    const base = _finMapa(_finServidor[d]);
+    const meus = porDoc[d] || new Map();
+    const upserts = new Map(), removidas = new Set();
+    const repetidas = new Map();
+    (_finServidor[d] || []).forEach(f => { if (f) { const k = _finChave(f); repetidas.set(k, (repetidas.get(k) || 0) + 1); } });
+    // Aqui tem menos cópias que no servidor = ela tirou as duplicadas.
+    meus.forEach(({ f, j, n }, k) => { if (base.get(k) !== j || (repetidas.get(k) || 0) > n) upserts.set(k, f); });
+    base.forEach((j, k) => { if (!meus.has(k)) removidas.add(k); });
+    if (!upserts.size && !removidas.size) continue; // nada mudou nesse ano
+
+    const ref = doc(db, "dados", d);
+    let gravada;
+    try {
+      gravada = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const doServidor = snap.exists() ? (snap.data().valor || []) : [];
+        // Backup: guarda como estava ANTES desta gravação (restaurável pelo
+        // "Restaurar backup" do Financeiro).
+        if (snap.exists()) tx.set(doc(db, "backups", d), { valor: doServidor, salvoEm: new Date().toISOString() });
+        const nova = _finAplicar(doServidor, upserts, removidas);
+        tx.set(ref, { valor: nova });
+        return nova;
+      });
+    } catch (e) {
+      // Sem conexão a transação não roda: grava juntando com a última versão
+      // do servidor que esta aba conhece (fica na fila até a internet voltar).
+      console.error('Transação do ' + d + ' falhou, gravando direto:', e);
+      gravada = _finAplicar(_finServidor[d] || [], upserts, removidas);
+      await setDoc(ref, { valor: gravada });
+    }
+    // A gravação trouxe junto o que outra aba já tinha gravado: mostra aqui.
+    const antes = _finJson(D.financeiro);
+    _finRemontar({ [d]: gravada });
+    if (_finJson(D.financeiro) !== antes) _finRedesenhar();
+  }
+}
+
+// Remonta D.financeiro a partir do servidor, mantendo o que esta aba mudou e
+// ainda não gravou (diferente da versão do servidor que ela conhecia).
+function _finRemontar(novosDocs) {
+  const baseTodos = new Map();
+  Object.keys(_finServidor).sort().forEach(d => _finMapa(_finServidor[d]).forEach((j, k) => baseTodos.set(k, j)));
+  const pendentes = new Map(), presentes = new Set();
+  (D.financeiro || []).forEach(f => {
+    if (!f) return;
+    const j = _finJson(f), k = _finChave(f, j);
+    presentes.add(k);
+    if (baseTodos.get(k) !== j) pendentes.set(k, f);
+  });
+  // Removida aqui e ainda não gravada: some também da versão nova.
+  const removidas = new Set([...baseTodos.keys()].filter(k => !presentes.has(k)));
+
+  Object.keys(novosDocs).forEach(d => { _finServidor[d] = _finClone(novosDocs[d]); });
+  const novo = _finClone(Object.keys(_finServidor)
+    .filter(d => FIN_DOC_RE.test(d))
+    .flatMap(d => _finServidor[d] || []));
+  D.financeiro = _finAplicar(novo, pendentes, removidas);
+}
+
+let _finRedesenhoTimer = null;
+function _finRedesenhar() {
+  clearTimeout(_finRedesenhoTimer);
+  _finRedesenhoTimer = setTimeout(() => {
+    try {
+      const pa = document.querySelector('.page.active');
+      const pagina = pa ? pa.id.replace(/^page-/, '') : '';
+      if (['financeiro', 'conciliacao', 'fechamento', 'fechamentos'].indexOf(pagina) < 0) return;
+      // Janela aberta ou campo em digitação: espera pra não atrapalhar.
+      const ativo = document.activeElement;
+      const digitando = ativo && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName) && ativo.type !== 'button';
+      if (document.querySelector('.modal-overlay.open') || digitando) { _finRedesenhar(); return; }
+      if (typeof pageRenders !== 'undefined' && pageRenders[pagina]) pageRenders[pagina]();
+    } catch (e) { console.error('Erro ao redesenhar Financeiro:', e); }
+  }, 600);
+}
+
+function _ouvirFinanceiroEmTempoReal() {
+  const q = query(collection(db, "dados"),
+    where(documentId(), '>=', 'financeiro'), where(documentId(), '<', 'financeiro\uf8ff'));
+  onSnapshot(q, (snap) => {
+    if (!window._dadosCarregados) return;
+    const novos = {};
+    snap.docChanges().forEach(ch => {
+      const d = ch.doc.id;
+      if (!FIN_DOC_RE.test(d) || ch.doc.metadata.hasPendingWrites) return;
+      const lista = ch.type === 'removed' ? [] : ((ch.doc.data() || {}).valor || []);
+      if (_finJson(lista) === _finJson(_finServidor[d] || [])) return;
+      novos[d] = lista;
+    });
+    if (!Object.keys(novos).length) return;
+    _finRemontar(novos);
+    _finRedesenhar();
+  }, (e) => console.error('Erro no listener do financeiro:', e));
+}
+
 // ─── CARREGAR ────────────────────────────────────────────────────────────────
 async function carregarDados() {
   try {
@@ -2927,8 +3042,10 @@ async function carregarDados() {
     D.agenda       = r.agenda       || [];
     // financeiro pode vir fatiado por ano (financeiro_AAAA, ver svFirebase) —
     // junta tudo num array só, como o resto do app já espera.
+    // (financeiro_outros = parcelas sem data; antes não era lido de volta)
+    Object.keys(r).filter(k => FIN_DOC_RE.test(k)).forEach(k => { _finServidor[k] = _finClone(r[k]); });
     D.financeiro   = Object.keys(r)
-      .filter(k => k === 'financeiro' || /^financeiro_\d{4}$/.test(k))
+      .filter(k => FIN_DOC_RE.test(k))
       .flatMap(k => r[k] || []);
     // Extrato bancário (Conciliação Bancária), fatiado por ano (extrato_AAAA).
     D.extratoBancario = Object.keys(r)
@@ -3042,6 +3159,7 @@ async function carregarDados() {
 
     _ouvirOrcamentosEmTempoReal();
     _ouvirCadastrosEmTempoReal();
+    _ouvirFinanceiroEmTempoReal();
 
   } catch(e) {
     window._erroCarregamento = true;
