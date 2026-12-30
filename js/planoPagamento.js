@@ -250,7 +250,7 @@ function planoDivergenciaValor(c) {
   var pago = 0, pendente = 0;
   parcelas.forEach(function(f) {
     if (f.status === 'pago') pago += typeof _finValorNoContrato === 'function' ? _finValorNoContrato(f) : (Number(f.valorNum) || 0);
-    else pendente += Number(f.valorNum) || 0;
+    else pendente += (Number(f.valorNum) || 0) + (typeof _finAbatido === 'function' ? _finAbatido(f).doFechamento : 0);
   });
   var soma = _planoR2(pago + pendente);
   if (Math.abs(soma - valor) < 0.01) return null;
@@ -280,6 +280,7 @@ function planoAbrir(contratoId, cfgSugerido) {
   var bloqueio = parcelas.find(function(f) { return f.aprovacaoPendente; }) ? 'Tem pagamento aguardando aprovação do administrador neste contrato — resolva antes de mudar o plano.'
     : parcelas.find(function(f) { return f.status !== 'pago' && (Number(f.recebidoParcial) || (f.extratoParciais || []).length); }) ? 'Tem PIX parcial ligado a uma parcela pendente (Conciliação Bancária) — desfaça o vínculo antes de mudar o plano.'
     : parcelas.find(function(f) { return f.excedente && f.excedente.status === 'pendente'; }) ? 'Tem pagamento a mais aguardando decisão (abater ou manter como receita) — decida antes de mudar o plano.'
+    : parcelas.find(function(f) { return f.status !== 'pago' && typeof _finAbatido === 'function' && _finAbatido(f).doFechamento > 0.009; }) ? 'Uma parcela pendente já teve parte paga junto com o Fechamento — refazer o plano perderia esse abatimento. Desfaça o pagamento do Fechamento antes de mudar o plano.'
     : '';
   var pagas = parcelas.filter(function(f) { return f.status === 'pago'; });
   var valorContrato = _planoValorContrato(c);

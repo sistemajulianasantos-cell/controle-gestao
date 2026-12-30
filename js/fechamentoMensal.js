@@ -353,7 +353,7 @@ function rFechamentoMensal() {
     if (venc && venc < hoje) {
       var desc = f.descricao || '';
       var tipo = desc.indexOf('20%') >= 0 ? 'Parcela 20%' : desc.indexOf('80%') >= 0 ? 'Parcela 80%' : (desc || 'Parcela');
-      inadimplencia.push({ nome: f.evento || f.contrato || 'Sem nome', tipo: tipo, valor: f.valorNum || 0, vencimento: venc });
+      inadimplencia.push({ nome: f.evento || f.contrato || 'Sem nome', tipo: tipo, valor: typeof _finEmAberto === 'function' ? _finEmAberto(f) : f.valorNum || 0, vencimento: venc });
     }
   });
   fechamentosDoMes.forEach(function(fch) {

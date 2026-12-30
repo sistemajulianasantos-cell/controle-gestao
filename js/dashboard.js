@@ -169,7 +169,8 @@ function _dashCobrancas(hoje) {
   const abertas = fin.filter(f => f.status !== 'pago' && Number(f.valorNum) > 0 && !f.aprovacaoPendente);
   const atrasadas = abertas.filter(f => { const v = venc(f); return v && v < hoje; });
   const proximas = abertas.filter(f => { const v = venc(f); return v && v >= hoje && v <= fim7; });
-  const soma = l => l.reduce((s, f) => s + (Number(f.valorNum) || 0), 0);
+  const aberto = f => typeof _finEmAberto === 'function' ? _finEmAberto(f) : Number(f.valorNum) || 0; // desconta PIX parcial
+  const soma = l => l.reduce((s, f) => s + aberto(f), 0);
   const aprov = fin.filter(f => f.aprovacaoPendente).length;
   const lista = proximas.slice().sort((a, b) => venc(a).localeCompare(venc(b)))
     .concat(atrasadas.slice().sort((a, b) => venc(b).localeCompare(venc(a)))).slice(0, 6);
@@ -177,7 +178,7 @@ function _dashCobrancas(hoje) {
     const v = venc(f), atr = v < hoje;
     return `<div class="dash-lin">
       <div class="dash-lin-info"><div class="dash-lin-nome">${_dashEsc(f.contrato || f.evento || 'Parcela')}</div><div class="dash-lin-det">${_dashEsc(f.descricao || '')}</div></div>
-      <div style="text-align:right"><div class="dash-lin-val">${fR(Number(f.valorNum) || 0)}</div>
+      <div style="text-align:right"><div class="dash-lin-val">${fR(aberto(f))}</div>
       <div class="dash-tag ${atr ? 'dash-tag-red' : 'dash-tag-amber'}">${atr ? 'venceu ' + fd(v) : 'vence ' + _dashQuando(v, hoje)}</div></div>
     </div>`;
   }).join('');
