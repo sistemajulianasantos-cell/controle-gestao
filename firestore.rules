@@ -12,7 +12,7 @@ rules_version = '2';
 
    Como aplicar: Console do Firebase → projeto controle-e-gestao-93c69
    → Firestore Database → Regras → colar este arquivo → Publicar.
-   SÓ PUBLICAR quando Segurança mostrar "Todos já têm conta".
+   Quem não tem acessos/<uid> não entra: senha nova é dada em Segurança.
    ============================================================ */
 
 service cloud.firestore {
@@ -24,6 +24,10 @@ service cloud.firestore {
     }
     function acessoDe(uid) {
       return get(/databases/$(database)/documents/acessos/$(uid)).data;
+    }
+    // Conta do Sistema Separação neste projeto: só lê os documentos que usa.
+    function ehSeparacao() {
+      return logado() && request.auth.uid == "mgrfQVAjXVcRbNsgraTnFi1qe6z2";
     }
     function liberado() {
       return logado() && exists(/databases/$(database)/documents/acessos/$(request.auth.uid));
@@ -72,6 +76,7 @@ service cloud.firestore {
       // Fotos de coquetel e de insumo (copo) também abrem sem login: o link
       // público do catálogo (catalogo.html) mostra as fotos.
       allow read:  if liberado() || id.matches('fichaFoto_.*') || id.matches('insumoFoto_.*');
+      allow get:   if ehSeparacao() && id in ["equipe", "escalas", "contratos", "insumos", "separacoes", "producoes", "fichas"];
       allow write: if liberado() && (id != 'senhas' || ehAdmin() || trocaPropriaSenha());
     }
 
